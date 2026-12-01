@@ -132,13 +132,20 @@ class ModerationPipeline:
         default_action: ActionName = actions.get("on_violate", "warn")  # type: ignore[assignment]
         if default_action not in ("warn", "delete", "mute", "kick"):
             default_action = "warn"
+        # 敏感词命中强制只提示（警告），不撤回/禁言
+        words_action: ActionName = actions.get("sensitive_words_action", "warn")  # type: ignore[assignment]
+        if words_action not in ("warn", "delete", "mute", "kick"):
+            words_action = "warn"
 
         model_cfg = self.config.get("model", {}) or {}
-        hybrid_on_miss = bool(model_cfg.get("hybrid_on_miss", True))
+        hybrid_on_miss = bool(model_cfg.get("hybrid_on_miss", False))
 
         result = JudgeResult(source="skip")
+        from_sensitive_words = False
+
         if mode == "local":
             result = self.local.judge(group_id, text)
+            from_sensitive_words = bool(result.violate)
         elif mode == "model":
             result = await self.model.judge(
                 group_id,
@@ -151,6 +158,7 @@ class ModerationPipeline:
             local = self.local.judge(group_id, text)
             hybrid_confirm_hit = bool(model_cfg.get("hybrid_confirm_hit", True))
             if local.violate and hybrid_confirm_hit:
+                from_sensitive_words = True
                 logger.info(
                     f"[群聊审核] 本地命中，交模型复核 group={group_id} "
                     f"hint={local.reason} text={text[:80]}"
@@ -159,14 +167,12 @@ class ModerationPipeline:
                     group_id,
                     text,
                     umo=umo,
-                    default_action=default_action,
+                    default_action=words_action,
                     local_hint=local.reason,
                 )
                 if "模型调用失败" in (confirmed.reason or "") or "无法解析" in (
                     confirmed.reason or ""
                 ):
-                    # 复核链路失败时放行，避免「拉人进群」等误杀在 AI 不可用时继续误判
-                    # （可用 hybrid_fail_closed=true 改回沿用本地命中）
                     fail_closed = bool(model_cfg.get("hybrid_fail_closed", False))
                     if fail_closed:
                         result = local
@@ -207,6 +213,7 @@ class ModerationPipeline:
             elif local.violate:
                 result = local
                 result.source = "hybrid"
+                from_sensitive_words = True
             elif hybrid_on_miss:
                 result = await self.model.judge(
                     group_id,
@@ -220,16 +227,24 @@ class ModerationPipeline:
                 result.source = "hybrid"
 
         if result.violate:
-            result.escalate(default_action)
-            uid = str(event.get_sender_id())
-            new_action, count = self._apply_escalation(group_id, uid, result.action)
-            if new_action != result.action:
-                result.reason = (
-                    result.reason + f"（窗口内第{count}次，升级为{new_action}）"
-                ).strip()
-                result.action = new_action
-            elif count:
-                result.reason = (result.reason + f"（窗口内第{count}次）").strip()
+            if from_sensitive_words:
+                # 敏感词/群规关键词：只提示，不升级
+                result.action = words_action
+                uid = str(event.get_sender_id())
+                count = 0
+            else:
+                result.escalate(default_action)
+                uid = str(event.get_sender_id())
+                new_action, count = self._apply_escalation(
+                    group_id, uid, result.action
+                )
+                if new_action != result.action:
+                    result.reason = (
+                        result.reason + f"（窗口内第{count}次，升级为{new_action}）"
+                    ).strip()
+                    result.action = new_action
+                elif count:
+                    result.reason = (result.reason + f"（窗口内第{count}次）").strip()
 
             await apply_action(
                 event,

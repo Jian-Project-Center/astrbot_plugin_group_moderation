@@ -177,6 +177,24 @@
           "撤回并踢出"
         ]
       },
+      "sensitive_words_action": {
+        "description": "敏感词命中处置",
+        "type": "string",
+        "default": "warn",
+        "options": [
+          "warn",
+          "delete",
+          "mute",
+          "kick"
+        ],
+        "labels": [
+          "仅提示",
+          "撤回",
+          "撤回并禁言",
+          "撤回并踢出"
+        ],
+        "hint": "本地敏感词/群规关键词命中时的处置；默认只提示，不撤回不禁言"
+      },
       "mute_duration": {
         "description": "禁言时长（秒）",
         "type": "int",
@@ -187,7 +205,7 @@
         "description": "警告文案",
         "type": "string",
         "hint": "占位符 %reason% %user_name% %user_id% %group_id%",
-        "default": "@%user_name% 消息疑似违规：%reason%"
+        "default": "@%user_name% 提示：消息可能触及敏感内容（%reason%），请注意群规。"
       },
       "stop_event": {
         "description": "违规后停止事件传播",
@@ -203,7 +221,7 @@
           "enabled": {
             "description": "启用违规计数升级",
             "type": "bool",
-            "default": true
+            "default": false
           },
           "window_seconds": {
             "description": "统计窗口（秒）",

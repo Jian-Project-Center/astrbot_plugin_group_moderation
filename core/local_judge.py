@@ -116,7 +116,7 @@ class LocalJudge:
             return JudgeResult(
                 violate=True,
                 reason="命中：" + "、".join(uniq[:5]),
-                action="delete",
+                action="warn",
                 source="local",
                 matched=uniq,
             )
