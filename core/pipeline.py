@@ -12,7 +12,9 @@ from astrbot.api.star import Context
 from .local_judge import LocalJudge
 from .member_role import is_qq_group_admin
 from .model_judge import ModelJudge
+from .notice import send_violation_notices
 from .onebot_actions import apply_action
+from .session_ids import list_matches_group
 from .types import ActionName, JudgeResult
 from .violation_store import ViolationStore
 
@@ -29,6 +31,7 @@ _SKIP_CMDS = (
     "mod_group",
     "mod_clear",
     "mod_mode",
+    "mod_sid",
 )
 
 
@@ -56,15 +59,16 @@ class ModerationPipeline:
         self.local.config = config
         self.model.config = config
 
-    def group_allowed(self, group_id: str) -> bool:
+    def group_allowed(self, group_id: str, umo: str = "") -> bool:
         divide = self.config.get("divide_group", {}) or {}
         method = divide.get("block_method", "whitelist")
         control = [
             str(i).strip() for i in divide.get("control_list", []) if str(i).strip()
         ]
+        hit = list_matches_group(control, group_id=group_id, umo=umo)
         if method == "whitelist":
-            return group_id in control
-        return group_id not in control
+            return hit
+        return not hit
 
     async def is_exempt(self, event: AstrMessageEvent) -> bool:
         exempt = self.config.get("exempt", {}) or {}
@@ -118,7 +122,8 @@ class ModerationPipeline:
         group_id = str(event.message_obj.group_id or "")
         if not group_id:
             return None
-        if not self.group_allowed(group_id):
+        umo = str(getattr(event, "unified_msg_origin", "") or "")
+        if not self.group_allowed(group_id, umo=umo):
             return None
         if await self.is_exempt(event):
             return None
@@ -147,7 +152,7 @@ class ModerationPipeline:
             result = await self.model.judge(
                 group_id,
                 text,
-                umo=event.unified_msg_origin,
+                umo=umo,
                 default_action=default_action,
             )
         else:
@@ -159,7 +164,7 @@ class ModerationPipeline:
                 result = await self.model.judge(
                     group_id,
                     text,
-                    umo=event.unified_msg_origin,
+                    umo=umo,
                     default_action=default_action,
                 )
                 result.source = "hybrid"
@@ -179,17 +184,20 @@ class ModerationPipeline:
             elif count:
                 result.reason = (result.reason + f"（窗口内第{count}次）").strip()
 
-            notice = self.config.get("notice", {}) or {}
-            notify_gid = ""
-            if notice.get("enabled"):
-                notify_gid = str(notice.get("notify_group_id") or "").strip()
             await apply_action(
                 event,
                 result,
                 mute_duration=int(actions.get("mute_duration", 600) or 600),
                 warn_text=str(actions.get("warn_text") or ""),
-                notify_group_id=notify_gid,
             )
+            notice = self.config.get("notice", {}) or {}
+            summary = (
+                f"[群聊审核] 群 {group_id} 用户 {uid} 违规\n"
+                f"UMO: {umo}\n"
+                f"动作: {result.action}\n原因: {result.reason}\n"
+                f"原文: {(event.message_str or '')[:200]}"
+            )
+            await send_violation_notices(self.context, event, notice, summary)
             if actions.get("stop_event", True):
                 event.stop_event()
             logger.info(

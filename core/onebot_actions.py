@@ -82,7 +82,6 @@ async def apply_action(
     *,
     mute_duration: int,
     warn_text: str,
-    notify_group_id: str = "",
 ) -> None:
     action: ActionName = result.action
     if not result.violate or action == "pass":
@@ -104,15 +103,3 @@ async def apply_action(
             await event.send(event.plain_result(msg))
     except Exception as e:
         logger.error(f"[群聊审核] 处置失败 action={action}: {e}")
-
-    if notify_group_id:
-        try:
-            summary = (
-                f"[群聊审核] 群 {event.message_obj.group_id} "
-                f"用户 {event.get_sender_id()} 违规\n"
-                f"动作: {action}\n原因: {result.reason}\n"
-                f"原文: {(event.message_str or '')[:200]}"
-            )
-            await send_group_text(event, notify_group_id, summary)
-        except Exception as e:
-            logger.error(f"[群聊审核] 通知失败: {e}")

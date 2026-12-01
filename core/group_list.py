@@ -5,15 +5,20 @@ from __future__ import annotations
 
 from typing import Any
 
-
-def _control_list(config: dict[str, Any]) -> list[str]:
-    divide = config.get("divide_group") or {}
-    raw = divide.get("control_list") or []
-    return [str(i).strip() for i in raw if str(i).strip()]
+from .session_ids import extract_group_id, list_matches_group
 
 
-def set_group_enabled(config: Any, group_id: str, enabled: bool) -> str:
-    """按当前黑/白名单模式，启用或停用某群。返回说明文案。"""
+def set_group_enabled(
+    config: Any,
+    group_id: str,
+    enabled: bool,
+    *,
+    umo: str = "",
+) -> str:
+    """按当前黑/白名单模式，启用或停用某群。
+
+    会写入群号；若提供 umo，同时写入完整 SID，方便跨平台精确匹配。
+    """
     divide = config.get("divide_group")
     if divide is None:
         config["divide_group"] = {}
@@ -21,26 +26,53 @@ def set_group_enabled(config: Any, group_id: str, enabled: bool) -> str:
     method = str(divide.get("block_method", "whitelist") or "whitelist")
     lst = [str(i).strip() for i in (divide.get("control_list") or []) if str(i).strip()]
     gid = str(group_id).strip()
+    umo = str(umo or "").strip()
+
+    def _remove_related(items: list[str]) -> list[str]:
+        out: list[str] = []
+        for x in items:
+            if gid and (x == gid or extract_group_id(x) == gid):
+                continue
+            if umo and x == umo:
+                continue
+            out.append(x)
+        return out
 
     if method == "whitelist":
         if enabled:
-            if gid not in lst:
+            lst = _remove_related(lst)
+            if gid:
                 lst.append(gid)
-            msg = f"已将群 {gid} 加入白名单（开始审核）"
+            if umo and umo not in lst:
+                lst.append(umo)
+            msg = f"已启用审核：群 {gid}" + (f"\nSID: {umo}" if umo else "")
         else:
-            lst = [x for x in lst if x != gid]
-            msg = f"已将群 {gid} 移出白名单（停止审核）"
+            lst = _remove_related(lst)
+            msg = f"已停用审核：群 {gid}"
     else:
         # blacklist：名单内不审
         if enabled:
-            lst = [x for x in lst if x != gid]
-            msg = f"已将群 {gid} 移出黑名单（开始审核）"
+            lst = _remove_related(lst)
+            msg = f"已移出黑名单（开始审核）：群 {gid}"
         else:
-            if gid not in lst:
+            lst = _remove_related(lst)
+            if gid:
                 lst.append(gid)
-            msg = f"已将群 {gid} 加入黑名单（停止审核）"
+            if umo and umo not in lst:
+                lst.append(umo)
+            msg = f"已加入黑名单（停止审核）：群 {gid}" + (
+                f"\nSID: {umo}" if umo else ""
+            )
 
     divide["control_list"] = lst
     if hasattr(config, "save_config"):
         config.save_config()
     return msg
+
+
+def is_group_listed(config: dict[str, Any], group_id: str, umo: str = "") -> bool:
+    divide = config.get("divide_group") or {}
+    control = [
+        str(i).strip() for i in (divide.get("control_list") or []) if str(i).strip()
+    ]
+    return list_matches_group(control, group_id=group_id, umo=umo)

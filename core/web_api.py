@@ -102,6 +102,12 @@ class WebApiRegistrar:
                 "violations": viol,
                 "data_dir": str(plugin_data_dir()),
                 "supported_suffixes": sorted(SUPPORTED_SUFFIXES),
+                "notice_enabled": bool((cfg.get("notice") or {}).get("enabled")),
+                "notify_sessions": [
+                    str(x).strip()
+                    for x in ((cfg.get("notice") or {}).get("notify_sessions") or [])
+                    if str(x).strip()
+                ],
             }
         )
 

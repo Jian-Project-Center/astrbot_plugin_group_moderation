@@ -41,10 +41,11 @@
         "hint": "建议用白名单，避免误审未配置群"
       },
       "control_list": {
-        "description": "群号列表",
+        "description": "群号 / 会话 SID 列表",
         "type": "list",
-        "hint": "填写 QQ 群号",
-        "default": []
+        "hint": "可填 QQ 群号，或完整 UMO（用 /mod_sid 或 /sid 查看）。白名单建议用选择器挑选会话。",
+        "default": [],
+        "_special": "umo"
       }
     }
   },
@@ -209,10 +210,19 @@
         "type": "bool",
         "default": false
       },
+      "notify_sessions": {
+        "description": "通知会话 SID",
+        "type": "list",
+        "hint": "违规摘要发往这些会话。填 origin 表示当前触发群；也可用 /mod_sid 复制 UMO。",
+        "default": [
+          "origin"
+        ],
+        "_special": "umo"
+      },
       "notify_group_id": {
-        "description": "通知群号",
+        "description": "兼容：通知群号",
         "type": "string",
-        "hint": "违规时转发摘要到该群；留空则不发",
+        "hint": "旧配置项；优先使用上方 notify_sessions。可填群号。",
         "default": ""
       }
     }

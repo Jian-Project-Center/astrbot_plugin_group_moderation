@@ -6,33 +6,45 @@ AstrBot 群聊内容审核：群规 + 敏感词本地判定，可选 AstrBot Pro
 
 ## 功能
 
-- 逐条审核群聊文本（白/黑名单）
-- 群规：`txt` / `md` / `docx` / `pdf`（附件、直链、引用）或粘贴写入
+- 逐条审核群聊文本（白/黑名单，支持**群号或完整 UMO/SID**）
+- 群规：`txt` / `md` / `docx` / `pdf` 或粘贴写入
 - 模式：`local` / `model` / `hybrid`
 - 处置：警告 / 撤回 / 禁言 / 踢人 + 违规升级
-- **WebUI 可视化视图**（仪表盘 / 群规词库）
+- 违规通知按 **SID/UMO** 发送（兼容旧群号字段）
+- WebUI：`dashboard` / `rules` 视图
+
+## SID / UMO
+
+在目标群发送：
+
+```text
+/mod_sid
+```
+
+把输出的 `UMO/SID` 填进：
+
+- 插件配置 → 分群控制 → 群号/会话 SID 列表
+- 插件配置 → 管理通知 → 通知会话 SID（可用 `origin` 表示当前群）
+
+`/mod_group_on` 会同时写入群号与当前 UMO。
 
 ## WebUI
 
-在 AstrBot 管理面板 → 插件 → 本插件详情中打开：
-
-| 视图 | 说明 |
-|---|---|
-| `dashboard` | 总开关、模式、启用群、近期违规 |
-| `rules` | 群规编辑/上传、敏感词管理 |
-
-需 AstrBot **≥ 4.5.7**（插件可视化视图）。重载插件后生效。
-
-## 安装
-
-1. 放入 `data/plugins/astrbot_plugin_group_moderation` 或 GitHub 安装  
-2. 安装 `requirements.txt`  
-3. WebUI 打开仪表盘，加入群号；或 `/mod_group_on`  
-4. 在「群规与敏感词」页上传/编辑规则  
+AstrBot ≥ 4.5.7：插件详情 → `dashboard` / `rules`。
 
 ## 指令（AstrBot 管理员）
 
-`/mod_help` 查看全部指令；与 WebUI 能力对应，可双轨使用。
+| 指令 | 说明 |
+|---|---|
+| `/mod_sid` | 查看本群 SID/UMO |
+| `/mod_help` | 全部指令 |
+| `/mod_status` | 状态（含 UMO） |
+| `/mod_mode` | local / model / hybrid |
+| `/mod_group_on` `/mod_group_off` | 本群启停 |
+| `/mod_import` `/mod_rules` `/mod_rules_set` | 群规 |
+| `/mod_word_*` | 敏感词 |
+| `/mod_clear_violations` | 清违规计数 |
+| `/mod_reload` | 重载缓存 |
 
 ## 许可
 

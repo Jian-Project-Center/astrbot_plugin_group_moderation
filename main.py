@@ -21,13 +21,13 @@ from .core.rules_import import (
     load_group_rules_text,
     save_rules_text,
 )
+from .core.session_ids import extract_group_id, session_info
 from .core.web_api import WebApiRegistrar
 from .core.words_admin import add_words, list_words, remove_words
 
 
 def _strip_cmd(message_str: str, cmd: str) -> str:
     text = (message_str or "").strip()
-    # 去掉唤醒前缀与指令名
     text = re.sub(r"^[／/！!]*", "", text)
     pattern = re.compile(rf"^{re.escape(cmd)}\s*", re.IGNORECASE)
     return pattern.sub("", text, count=1).strip()
@@ -83,21 +83,50 @@ class Main(Star):
     # ------------------------------------------------------------------
 
     @filter.permission_type(filter.PermissionType.ADMIN)
+    @filter.command("mod_sid")
+    async def mod_sid(self, event: AstrMessageEvent):
+        """查看当前群聊 SID/UMO，用于白名单与通知配置"""
+        info = session_info(event)
+        umo = info.get("umo") or ""
+        gid = info.get("group_id") or ""
+        tip = (
+            "把下面 UMO 填进插件配置「分群控制 → 群号/会话 SID 列表」"
+            "或「管理通知 → 通知会话 SID」。\n"
+            "也可只填群号；名单同时支持群号与完整 UMO。\n"
+            "本群快速启停可用 /mod_group_on 与 /mod_group_off（会自动写入群号+UMO）。"
+        )
+        yield event.plain_result(
+            "【本群会话标识】\n"
+            f"UMO/SID:\n{umo or '(无)'}\n"
+            f"群号 group_id: {gid or '(无)'}\n"
+            f"session_id: {info.get('session_id') or '(无)'}\n"
+            f"平台: {info.get('platform') or '(无)'} "
+            f"({info.get('platform_id') or '-'})\n"
+            f"消息类型: {info.get('message_type') or '(无)'}\n"
+            f"Bot self_id: {info.get('self_id') or '(无)'}\n"
+            f"发送者: {info.get('sender_name')} ({info.get('sender_id')})\n"
+            f"解析群号: {extract_group_id(umo) if umo else gid or '(无)'}\n"
+            f"\n{tip}"
+        )
+
+    @filter.permission_type(filter.PermissionType.ADMIN)
     @filter.command("mod_help")
     async def mod_help(self, event: AstrMessageEvent):
         """群聊审核帮助"""
         yield event.plain_result(
             "【群聊内容审核指令】\n"
+            "/mod_sid — 查看本群 SID/UMO（配置名单与通知用）\n"
             "/mod_status — 状态\n"
             "/mod_mode local|model|hybrid — 切换判定模式\n"
-            "/mod_group_on | /mod_group_off — 本群加入/移出审核名单\n"
+            "/mod_group_on | /mod_group_off — 本群加入/移出审核名单（写群号+UMO）\n"
             "/mod_reload — 重载缓存\n"
             "/mod_import — 附件/直链/引用文件导入群规\n"
             "/mod_rules — 预览本群群规\n"
             "/mod_rules_set 正文… — 直接写入群规文本\n"
             "/mod_word_add / mod_word_del / mod_word_list — 敏感词\n"
             "/mod_clear_violations [@人|QQ] — 清违规计数\n"
-            "/mod_help — 本帮助"
+            "/mod_help — 本帮助\n"
+            "WebUI：插件详情 → dashboard / rules 视图"
         )
 
     @filter.permission_type(filter.PermissionType.ADMIN)
@@ -108,10 +137,15 @@ class Main(Star):
         gid = self._require_group(event) or ""
         rules = load_group_rules_text(gid) if gid else ""
         words = list_words(gid if gid else None)
-        allowed = self.pipeline.group_allowed(gid) if gid else False
+        umo_now = str(getattr(event, "unified_msg_origin", "") or "")
+        allowed = (
+            self.pipeline.group_allowed(gid, umo=umo_now) if gid else False
+        )
         actions = self.config.get("actions", {}) or {}
         esc = actions.get("escalation", {}) or {}
         divide = self.config.get("divide_group", {}) or {}
+        notice = self.config.get("notice", {}) or {}
+        info = session_info(event)
         yield event.plain_result(
             "【群聊内容审核】\n"
             f"启用: {bool(self.config.get('enabled', True))}\n"
@@ -119,10 +153,13 @@ class Main(Star):
             f"名单: {divide.get('block_method', 'whitelist')} "
             f"({len(divide.get('control_list') or [])} 个)\n"
             f"当前群: {gid or '(非群聊)'}\n"
+            f"本群 SID/UMO:\n{info.get('umo') or '(无)'}\n"
             f"本群在审: {allowed}\n"
             f"群规字数: {len(rules)}\n"
             f"敏感词条数: {len(words)}\n"
             f"模型后端: {(self.config.get('model') or {}).get('backend', 'astrbot')}\n"
+            f"违规通知: {bool(notice.get('enabled'))} "
+            f"会话数={len(notice.get('notify_sessions') or [])}\n"
             f"违规升级: {bool(esc.get('enabled', True))} "
             f"(禁言≥{esc.get('mute_threshold', 3)} / 踢出≥{esc.get('kick_threshold', 5)})"
         )
@@ -152,7 +189,8 @@ class Main(Star):
         if not gid:
             yield event.plain_result("请在群内使用。")
             return
-        msg = set_group_enabled(self.config, gid, True)
+        umo = str(getattr(event, "unified_msg_origin", "") or "")
+        msg = set_group_enabled(self.config, gid, True, umo=umo)
         self._sync_config()
         yield event.plain_result(msg)
 
@@ -164,7 +202,8 @@ class Main(Star):
         if not gid:
             yield event.plain_result("请在群内使用。")
             return
-        msg = set_group_enabled(self.config, gid, False)
+        umo = str(getattr(event, "unified_msg_origin", "") or "")
+        msg = set_group_enabled(self.config, gid, False, umo=umo)
         self._sync_config()
         yield event.plain_result(msg)
 
@@ -219,7 +258,9 @@ class Main(Star):
             return
         text = load_group_rules_text(gid)
         if not text:
-            yield event.plain_result("本群尚未导入群规。可用 /mod_import 或 /mod_rules_set。")
+            yield event.plain_result(
+                "本群尚未导入群规。可用 /mod_import 或 /mod_rules_set。"
+            )
             return
         show = text if len(text) <= 1500 else text[:1500] + "\n…（已截断）"
         yield event.plain_result(f"【本群群规】共 {len(text)} 字\n{show}")
@@ -299,7 +340,6 @@ class Main(Star):
         target = (user or "").strip()
         if not target:
             body = _strip_cmd(event.message_str, "mod_clear_violations")
-            # 从 At 段取
             import astrbot.api.message_components as Comp
 
             for seg in event.message_obj.message or []:
