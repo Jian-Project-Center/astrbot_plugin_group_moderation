@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import re
 import shutil
 from pathlib import Path
 
@@ -11,10 +12,24 @@ from astrbot.api.event import AstrMessageEvent, filter
 from astrbot.api.star import Context, Star
 
 from .core.file_resolver import resolve_rules_file
+from .core.group_list import set_group_enabled
 from .core.paths import plugin_data_dir, sensitive_words_path
 from .core.pipeline import ModerationPipeline
-from .core.rules_import import SUPPORTED_SUFFIXES, import_rules_file, load_group_rules_text
+from .core.rules_import import (
+    SUPPORTED_SUFFIXES,
+    import_rules_file,
+    load_group_rules_text,
+    save_rules_text,
+)
 from .core.words_admin import add_words, list_words, remove_words
+
+
+def _strip_cmd(message_str: str, cmd: str) -> str:
+    text = (message_str or "").strip()
+    # 去掉唤醒前缀与指令名
+    text = re.sub(r"^[／/！!]*", "", text)
+    pattern = re.compile(rf"^{re.escape(cmd)}\s*", re.IGNORECASE)
+    return pattern.sub("", text, count=1).strip()
 
 
 class Main(Star):
@@ -44,8 +59,12 @@ class Main(Star):
     def _sync_config(self) -> None:
         self.pipeline.sync_config(dict(self.config))
 
+    def _require_group(self, event: AstrMessageEvent) -> str | None:
+        gid = str(event.message_obj.group_id or "")
+        return gid or None
+
     # ------------------------------------------------------------------
-    # 消息监听：逐条群聊文本
+    # 消息监听
     # ------------------------------------------------------------------
 
     @filter.platform_adapter_type(filter.PlatformAdapterType.AIOCQHTTP)
@@ -67,12 +86,15 @@ class Main(Star):
         """群聊审核帮助"""
         yield event.plain_result(
             "【群聊内容审核指令】\n"
-            "/mod_status — 查看状态\n"
-            "/mod_reload — 重载词库与群规\n"
-            "/mod_import — 附带/链接群规文件导入（txt/md/docx/pdf）\n"
-            "/mod_word_add 词1 词2 — 添加敏感词（当前群优先）\n"
-            "/mod_word_del 词1 词2 — 删除敏感词\n"
-            "/mod_word_list — 列出敏感词（最多 50 条）\n"
+            "/mod_status — 状态\n"
+            "/mod_mode local|model|hybrid — 切换判定模式\n"
+            "/mod_group_on | /mod_group_off — 本群加入/移出审核名单\n"
+            "/mod_reload — 重载缓存\n"
+            "/mod_import — 附件/直链/引用文件导入群规\n"
+            "/mod_rules — 预览本群群规\n"
+            "/mod_rules_set 正文… — 直接写入群规文本\n"
+            "/mod_word_add / mod_word_del / mod_word_list — 敏感词\n"
+            "/mod_clear_violations [@人|QQ] — 清违规计数\n"
             "/mod_help — 本帮助"
         )
 
@@ -81,16 +103,19 @@ class Main(Star):
     async def mod_status(self, event: AstrMessageEvent):
         """查看群聊审核状态"""
         self._sync_config()
-        gid = str(event.message_obj.group_id or "")
+        gid = self._require_group(event) or ""
         rules = load_group_rules_text(gid) if gid else ""
         words = list_words(gid if gid else None)
         allowed = self.pipeline.group_allowed(gid) if gid else False
         actions = self.config.get("actions", {}) or {}
         esc = actions.get("escalation", {}) or {}
+        divide = self.config.get("divide_group", {}) or {}
         yield event.plain_result(
             "【群聊内容审核】\n"
             f"启用: {bool(self.config.get('enabled', True))}\n"
             f"模式: {self.config.get('mode', 'local')}\n"
+            f"名单: {divide.get('block_method', 'whitelist')} "
+            f"({len(divide.get('control_list') or [])} 个)\n"
             f"当前群: {gid or '(非群聊)'}\n"
             f"本群在审: {allowed}\n"
             f"群规字数: {len(rules)}\n"
@@ -99,6 +124,47 @@ class Main(Star):
             f"违规升级: {bool(esc.get('enabled', True))} "
             f"(禁言≥{esc.get('mute_threshold', 3)} / 踢出≥{esc.get('kick_threshold', 5)})"
         )
+
+    @filter.permission_type(filter.PermissionType.ADMIN)
+    @filter.command("mod_mode")
+    async def mod_mode(self, event: AstrMessageEvent, mode: str = ""):
+        """切换判定模式 local/model/hybrid"""
+        mode = (mode or _strip_cmd(event.message_str, "mod_mode")).strip().lower()
+        if mode not in {"local", "model", "hybrid"}:
+            yield event.plain_result(
+                f"当前模式: {self.config.get('mode', 'local')}\n"
+                "用法: /mod_mode local|model|hybrid"
+            )
+            return
+        self.config["mode"] = mode
+        if hasattr(self.config, "save_config"):
+            self.config.save_config()
+        self._sync_config()
+        yield event.plain_result(f"判定模式已切换为: {mode}")
+
+    @filter.permission_type(filter.PermissionType.ADMIN)
+    @filter.command("mod_group_on")
+    async def mod_group_on(self, event: AstrMessageEvent):
+        """将本群加入审核启用名单"""
+        gid = self._require_group(event)
+        if not gid:
+            yield event.plain_result("请在群内使用。")
+            return
+        msg = set_group_enabled(self.config, gid, True)
+        self._sync_config()
+        yield event.plain_result(msg)
+
+    @filter.permission_type(filter.PermissionType.ADMIN)
+    @filter.command("mod_group_off")
+    async def mod_group_off(self, event: AstrMessageEvent):
+        """将本群移出审核启用名单"""
+        gid = self._require_group(event)
+        if not gid:
+            yield event.plain_result("请在群内使用。")
+            return
+        msg = set_group_enabled(self.config, gid, False)
+        self._sync_config()
+        yield event.plain_result(msg)
 
     @filter.permission_type(filter.PermissionType.ADMIN)
     @filter.command("mod_reload")
@@ -111,8 +177,8 @@ class Main(Star):
     @filter.permission_type(filter.PermissionType.ADMIN)
     @filter.command("mod_import")
     async def mod_import(self, event: AstrMessageEvent):
-        """导入群规：附带文件或发送可下载链接"""
-        gid = str(event.message_obj.group_id or "")
+        """导入群规：附件、直链或引用文件消息"""
+        gid = self._require_group(event)
         if not gid:
             yield event.plain_result("请在群内使用该指令。")
             return
@@ -121,8 +187,10 @@ class Main(Star):
         if file_path is None:
             yield event.plain_result(
                 "未找到群规文件。请：\n"
-                "1) 发送 /mod_import 并附带文件；或\n"
-                "2) /mod_import 后跟可直链下载的 http(s) 地址\n"
+                "1) /mod_import 并附带文件；或\n"
+                "2) /mod_import https://.../rules.md；或\n"
+                "3) 引用一条文件消息后发送 /mod_import；或\n"
+                "4) /mod_rules_set 直接粘贴群规正文\n"
                 f"支持: {', '.join(sorted(SUPPORTED_SUFFIXES))}"
             )
             return
@@ -140,14 +208,47 @@ class Main(Star):
             yield event.plain_result(f"导入失败: {e}")
 
     @filter.permission_type(filter.PermissionType.ADMIN)
+    @filter.command("mod_rules")
+    async def mod_rules(self, event: AstrMessageEvent):
+        """预览本群群规"""
+        gid = self._require_group(event)
+        if not gid:
+            yield event.plain_result("请在群内使用。")
+            return
+        text = load_group_rules_text(gid)
+        if not text:
+            yield event.plain_result("本群尚未导入群规。可用 /mod_import 或 /mod_rules_set。")
+            return
+        show = text if len(text) <= 1500 else text[:1500] + "\n…（已截断）"
+        yield event.plain_result(f"【本群群规】共 {len(text)} 字\n{show}")
+
+    @filter.permission_type(filter.PermissionType.ADMIN)
+    @filter.command("mod_rules_set")
+    async def mod_rules_set(self, event: AstrMessageEvent):
+        """直接写入群规文本：/mod_rules_set 正文"""
+        gid = self._require_group(event)
+        if not gid:
+            yield event.plain_result("请在群内使用。")
+            return
+        body = _strip_cmd(event.message_str, "mod_rules_set")
+        if not body:
+            yield event.plain_result("用法: /mod_rules_set 这里粘贴群规全文")
+            return
+        try:
+            out = save_rules_text(gid, body)
+            self.pipeline.local.invalidate_group(gid)
+            self.pipeline.reload()
+            yield event.plain_result(f"群规已写入（{out.stat().st_size} 字节）。")
+        except Exception as e:
+            yield event.plain_result(f"写入失败: {e}")
+
+    @filter.permission_type(filter.PermissionType.ADMIN)
     @filter.command("mod_word_add")
     async def mod_word_add(self, event: AstrMessageEvent):
         """添加敏感词：/mod_word_add 词1 词2"""
-        gid = str(event.message_obj.group_id or "") or None
-        parts = (event.message_str or "").strip().split()
-        # 去掉指令本身
-        if parts and parts[0].lstrip("/！!").lower().startswith("mod_word_add"):
-            parts = parts[1:]
+        gid = self._require_group(event)
+        body = _strip_cmd(event.message_str, "mod_word_add")
+        parts = body.split() if body else []
         if not parts:
             yield event.plain_result("用法: /mod_word_add 词1 词2 …")
             return
@@ -159,10 +260,9 @@ class Main(Star):
     @filter.command("mod_word_del")
     async def mod_word_del(self, event: AstrMessageEvent):
         """删除敏感词：/mod_word_del 词1 词2"""
-        gid = str(event.message_obj.group_id or "") or None
-        parts = (event.message_str or "").strip().split()
-        if parts and parts[0].lstrip("/！!").lower().startswith("mod_word_del"):
-            parts = parts[1:]
+        gid = self._require_group(event)
+        body = _strip_cmd(event.message_str, "mod_word_del")
+        parts = body.split() if body else []
         if not parts:
             yield event.plain_result("用法: /mod_word_del 词1 词2 …")
             return
@@ -174,7 +274,7 @@ class Main(Star):
     @filter.command("mod_word_list")
     async def mod_word_list(self, event: AstrMessageEvent):
         """列出敏感词（最多 50）"""
-        gid = str(event.message_obj.group_id or "") or None
+        gid = self._require_group(event)
         words = list_words(gid)
         if not words:
             yield event.plain_result("当前无敏感词。可用 /mod_word_add 添加。")
@@ -185,3 +285,34 @@ class Main(Star):
         if more > 0:
             text += f" …（还有 {more} 条）"
         yield event.plain_result(f"敏感词共 {len(words)} 条：\n{text}")
+
+    @filter.permission_type(filter.PermissionType.ADMIN)
+    @filter.command("mod_clear_violations")
+    async def mod_clear_violations(self, event: AstrMessageEvent, user: str = ""):
+        """清除违规计数：/mod_clear_violations [@人|QQ号]；省略则清自己"""
+        gid = self._require_group(event)
+        if not gid:
+            yield event.plain_result("请在群内使用。")
+            return
+        target = (user or "").strip()
+        if not target:
+            body = _strip_cmd(event.message_str, "mod_clear_violations")
+            # 从 At 段取
+            import astrbot.api.message_components as Comp
+
+            for seg in event.message_obj.message or []:
+                if isinstance(seg, Comp.At) or seg.__class__.__name__ == "At":
+                    qq = getattr(seg, "qq", None)
+                    if qq and str(qq) not in {"all", "0"}:
+                        target = str(qq)
+                        break
+            if not target:
+                m = re.search(r"(\d{5,})", body)
+                target = m.group(1) if m else str(event.get_sender_id())
+        else:
+            m = re.search(r"(\d{5,})", target)
+            if m:
+                target = m.group(1)
+
+        self.pipeline.violations.clear_user(gid, target)
+        yield event.plain_result(f"已清除群 {gid} 用户 {target} 的违规计数。")

@@ -122,6 +122,12 @@
         "type": "text",
         "hint": "要求模型只输出 JSON",
         "default": "你是群聊内容审核助手。根据给定群规与用户消息，判断是否违规。只输出 JSON，不要其它文字：{\"violate\": true/false, \"reason\": \"简短原因\", \"severity\": \"warn|delete|mute|kick\"}。不确定则 violate=false。"
+      },
+      "hybrid_on_miss": {
+        "description": "混合模式：本地未命中也调用模型",
+        "type": "bool",
+        "hint": "关闭后 hybrid 仅在本地命中时直接处置，未命中直接放行（更省）",
+        "default": true
       }
     }
   },
@@ -225,6 +231,17 @@
         "type": "list",
         "default": [],
         "_special": "sender_id"
+      },
+      "qq_group_admins": {
+        "description": "豁免 QQ 群主/管理员",
+        "type": "bool",
+        "hint": "通过 OneBot get_group_member_info 识别 owner/admin",
+        "default": true
+      },
+      "bot_self": {
+        "description": "忽略机器人自己的消息",
+        "type": "bool",
+        "default": true
       }
     }
   }

@@ -10,12 +10,26 @@ from astrbot.api.event import AstrMessageEvent
 from astrbot.api.star import Context
 
 from .local_judge import LocalJudge
+from .member_role import is_qq_group_admin
 from .model_judge import ModelJudge
 from .onebot_actions import apply_action
 from .types import ActionName, JudgeResult
 from .violation_store import ViolationStore
 
 _ACTION_RANK = {"pass": 0, "warn": 1, "delete": 2, "mute": 3, "kick": 4}
+
+_SKIP_CMDS = (
+    "mod_status",
+    "mod_reload",
+    "mod_import",
+    "mod_word",
+    "mod_words",
+    "mod_help",
+    "mod_rules",
+    "mod_group",
+    "mod_clear",
+    "mod_mode",
+)
 
 
 def _heavier(a: ActionName, b: ActionName) -> ActionName:
@@ -36,7 +50,6 @@ class ModerationPipeline:
 
     def update_config(self, config: dict[str, Any]) -> None:
         self.config = config
-        # 不在这里 reload 词库，避免每条消息重读磁盘；由显式 reload() 触发
 
     def sync_config(self, config: dict[str, Any]) -> None:
         self.config = config
@@ -53,15 +66,29 @@ class ModerationPipeline:
             return group_id in control
         return group_id not in control
 
-    def is_exempt(self, event: AstrMessageEvent) -> bool:
+    async def is_exempt(self, event: AstrMessageEvent) -> bool:
         exempt = self.config.get("exempt", {}) or {}
         uid = str(event.get_sender_id())
+
+        if exempt.get("bot_self", True):
+            self_id = str(getattr(event.message_obj, "self_id", "") or "")
+            if self_id and uid == self_id:
+                return True
+
         extra = {str(x).strip() for x in exempt.get("user_ids", []) if str(x).strip()}
         if uid in extra:
             return True
+
         if exempt.get("astrbot_admins", True):
             try:
                 if event.is_admin():
+                    return True
+            except Exception:
+                pass
+
+        if exempt.get("qq_group_admins", True):
+            try:
+                if await is_qq_group_admin(event):
                     return True
             except Exception:
                 pass
@@ -93,25 +120,15 @@ class ModerationPipeline:
             return None
         if not self.group_allowed(group_id):
             return None
-        if self.is_exempt(event):
+        if await self.is_exempt(event):
             return None
 
         text = (event.message_str or "").strip()
         if not text:
             return None
 
-        # 跳过本插件管理指令，避免误伤
         low = text.lstrip("/！!").lower()
-        if low.startswith(
-            (
-                "mod_status",
-                "mod_reload",
-                "mod_import",
-                "mod_word",
-                "mod_words",
-                "mod_help",
-            )
-        ):
+        if low.startswith(_SKIP_CMDS):
             return None
 
         mode = str(self.config.get("mode", "local") or "local").lower()
@@ -119,6 +136,9 @@ class ModerationPipeline:
         default_action: ActionName = actions.get("on_violate", "delete")  # type: ignore[assignment]
         if default_action not in ("warn", "delete", "mute", "kick"):
             default_action = "delete"
+
+        model_cfg = self.config.get("model", {}) or {}
+        hybrid_on_miss = bool(model_cfg.get("hybrid_on_miss", True))
 
         result = JudgeResult(source="skip")
         if mode == "local":
@@ -135,7 +155,7 @@ class ModerationPipeline:
             if local.violate:
                 result = local
                 result.source = "hybrid"
-            else:
+            elif hybrid_on_miss:
                 result = await self.model.judge(
                     group_id,
                     text,
@@ -143,13 +163,18 @@ class ModerationPipeline:
                     default_action=default_action,
                 )
                 result.source = "hybrid"
+            else:
+                result = local
+                result.source = "hybrid"
 
         if result.violate:
             result.escalate(default_action)
             uid = str(event.get_sender_id())
             new_action, count = self._apply_escalation(group_id, uid, result.action)
             if new_action != result.action:
-                result.reason = (result.reason + f"（窗口内第{count}次，升级为{new_action}）").strip()
+                result.reason = (
+                    result.reason + f"（窗口内第{count}次，升级为{new_action}）"
+                ).strip()
                 result.action = new_action
             elif count:
                 result.reason = (result.reason + f"（窗口内第{count}次）").strip()

@@ -5,14 +5,10 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from .paths import sensitive_words_path
+from .paths import plugin_data_dir, rules_dir, sensitive_words_path
 
 
-def list_words(group_id: str | None = None) -> list[str]:
-    path = sensitive_words_path(group_id)
-    if not path.exists():
-        # 回退全局
-        path = sensitive_words_path()
+def _read_words(path: Path) -> list[str]:
     if not path.exists():
         return []
     out: list[str] = []
@@ -23,14 +19,21 @@ def list_words(group_id: str | None = None) -> list[str]:
     return out
 
 
-def add_words(words: list[str], group_id: str | None = None) -> tuple[int, Path]:
-    path = sensitive_words_path(group_id) if group_id else sensitive_words_path()
-    # 群级：若用 group 路径但文件不存在，写到群目录
-    if group_id:
-        from .paths import rules_dir
+def list_words(group_id: str | None = None) -> list[str]:
+    global_words = _read_words(plugin_data_dir() / "sensitive_words.txt")
+    if not group_id:
+        return global_words
+    group_path = rules_dir(group_id) / "sensitive_words.txt"
+    group_words = _read_words(group_path) if group_path.exists() else []
+    return list(dict.fromkeys([*global_words, *group_words]))
 
+
+def add_words(words: list[str], group_id: str | None = None) -> tuple[int, Path]:
+    if group_id:
         path = rules_dir(group_id) / "sensitive_words.txt"
-    existing = set(list_words(group_id))
+    else:
+        path = sensitive_words_path()
+    existing = set(_read_words(path))
     added = 0
     lines: list[str] = []
     if path.exists():
@@ -52,13 +55,12 @@ def add_words(words: list[str], group_id: str | None = None) -> tuple[int, Path]
 
 
 def remove_words(words: list[str], group_id: str | None = None) -> tuple[int, Path]:
-    path = sensitive_words_path(group_id) if group_id else sensitive_words_path()
     if group_id:
-        from .paths import rules_dir
-
-        gp = rules_dir(group_id) / "sensitive_words.txt"
-        if gp.exists():
-            path = gp
+        path = rules_dir(group_id) / "sensitive_words.txt"
+        if not path.exists():
+            path = sensitive_words_path()
+    else:
+        path = sensitive_words_path()
     if not path.exists():
         return 0, path
     remove_set = {w.strip() for w in words if w.strip()}
