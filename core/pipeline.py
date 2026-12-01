@@ -129,9 +129,9 @@ class ModerationPipeline:
 
         mode = str(self.config.get("mode", "local") or "local").lower()
         actions = self.config.get("actions", {}) or {}
-        default_action: ActionName = actions.get("on_violate", "delete")  # type: ignore[assignment]
+        default_action: ActionName = actions.get("on_violate", "warn")  # type: ignore[assignment]
         if default_action not in ("warn", "delete", "mute", "kick"):
-            default_action = "delete"
+            default_action = "warn"
 
         model_cfg = self.config.get("model", {}) or {}
         hybrid_on_miss = bool(model_cfg.get("hybrid_on_miss", True))
@@ -234,7 +234,7 @@ class ModerationPipeline:
             await apply_action(
                 event,
                 result,
-                mute_duration=int(actions.get("mute_duration", 600) or 600),
+                mute_duration=int(actions.get("mute_duration", 60) or 60),
                 warn_text=str(actions.get("warn_text") or ""),
             )
             notice = self.config.get("notice", {}) or {}

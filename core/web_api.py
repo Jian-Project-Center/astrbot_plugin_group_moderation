@@ -106,8 +106,8 @@ class WebApiRegistrar:
                 "hybrid_confirm_hit": bool(model.get("hybrid_confirm_hit", True)),
                 "provider_id": str(model.get("provider_id") or ""),
 
-                "on_violate": actions.get("on_violate", "delete"),
-                "mute_duration": int(actions.get("mute_duration", 600) or 600),
+                "on_violate": actions.get("on_violate", "warn"),
+                "mute_duration": int(actions.get("mute_duration", 60) or 60),
                 "escalation": {
                     "enabled": bool(esc.get("enabled", True)),
                     "window_seconds": window,

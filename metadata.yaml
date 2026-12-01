@@ -2,7 +2,7 @@ name: astrbot_plugin_group_moderation
 display_name: 群聊内容审核
 short_desc: 基于群规与敏感词的群聊文本审核，支持本地与多模型
 desc: 监听 OneBot 群消息，按导入的群规与敏感词做本地判定；可选 AstrBot Provider 或自定义 OpenAI 兼容 API。支持撤回/禁言/踢人。协议端兼容 SnowLuma 等 OneBot v11 实现。
-version: v0.5.7
+version: v0.5.8
 author: Jian Project Center
 repo: https://github.com/Jian-Project-Center/astrbot_plugin_group_moderation
 astrbot_version: ">=4.5.7"

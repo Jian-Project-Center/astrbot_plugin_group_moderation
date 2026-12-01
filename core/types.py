@@ -20,5 +20,5 @@ class JudgeResult:
 
     def escalate(self, default_action: ActionName) -> "JudgeResult":
         if self.violate and self.action in ("pass",):
-            self.action = default_action if default_action != "pass" else "delete"
+            self.action = default_action if default_action != "pass" else "warn"
         return self
