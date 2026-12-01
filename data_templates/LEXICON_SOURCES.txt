@@ -3,3 +3,7 @@
 - konsheng/Sensitive-lexicon (MIT): 广告类型 / 色情词库 / 涉枪涉爆 / 暴恐 / 补充词库
 - LDNOOBW List-of-Dirty-Naughty-Obscene-and-Otherwise-Bad-Words (en)
 已过滤过短易误伤词；未默认导入政治/GFW 全量词库。
+- dablelv/dirty-cnwords: ad/curse/drug/gamble/porn/violence
+- pokemonchw/Dirty Insult.txt (MIT)
+- saadeghi/curse chinese.csv
+- 4troDev/profanity.csv Chinese_Mandarin.csv
