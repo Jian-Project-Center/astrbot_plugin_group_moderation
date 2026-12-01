@@ -184,6 +184,12 @@
         "default": true,
         "hint": "开启后即使判定违规也不撤回消息，只提示并通知管理"
       },
+      "tip_in_source_group": {
+        "description": "业务群内提示",
+        "type": "bool",
+        "default": false,
+        "hint": "默认关闭：违规后不在原群发提示，只把完整记录合并转发到管理员群"
+      },
       "sensitive_words_action": {
         "description": "敏感词命中处置",
         "type": "string",
@@ -212,7 +218,7 @@
         "description": "警告文案",
         "type": "string",
         "hint": "占位符 %reason% %user_name% %user_id% %group_id%",
-        "default": "@%user_name% 经审核确认可能违反群规：%reason%。聊天记录已保留，请群管理处理。"
+        "default": ""
       },
       "stop_event": {
         "description": "违规后停止事件传播",
@@ -269,7 +275,7 @@
       "forward_context_count": {
         "description": "合并转发上下文条数",
         "type": "int",
-        "default": 50,
+        "default": 60,
         "hint": "含前因后果，尽量多带完整记录，避免断章取义；建议 40～80"
       },
       "forward_buffer_size": {
@@ -296,6 +302,17 @@
         "type": "string",
         "hint": "旧配置项；优先使用上方 notify_sessions。可填群号。",
         "default": ""
+      },
+      "forward_aftermath": {
+        "description": "延迟补发后果消息",
+        "type": "bool",
+        "default": true,
+        "hint": "确认违规后等待一段时间，再把后续聊天合并转发到管理群"
+      },
+      "forward_aftermath_delay": {
+        "description": "后果补发延迟（秒）",
+        "type": "int",
+        "default": 45
       }
     }
   },

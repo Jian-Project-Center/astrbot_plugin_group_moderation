@@ -260,26 +260,46 @@ class ModerationPipeline:
                 elif count:
                     result.reason = (result.reason + f"（窗口内第{count}次）").strip()
 
-            # 群内提示（保留原消息）
+            # 保留原消息；默认不在业务群刷提示（只转发管理群）
+            tip_source = bool(actions.get("tip_in_source_group", False))
+            warn_text = str(actions.get("warn_text") or "") if tip_source else ""
             await apply_action(
                 event,
                 result,
                 mute_duration=int(actions.get("mute_duration", 60) or 60),
-                warn_text=str(actions.get("warn_text") or ""),
+                warn_text=warn_text,
             )
             notice = self.config.get("notice", {}) or {}
-            # 确认违规时必须提示群管理
             if not notice.get("enabled"):
                 notice = dict(notice)
                 notice["enabled"] = True
-                notice.setdefault("notify_group_admins", True)
-            summary = (
-                f"【群规违规提醒】请管理关注\n"
-                f"群 {group_id} 用户 {uid}（{event.get_sender_name() or ''}）\n"
-                f"原因: {result.reason}\n"
-                f"原文已保留：{(event.message_str or '')[:200]}"
-            )
-            await send_violation_notices(self.context, event, notice, summary)
+            # 完整上下文合并转发到管理员群（保留原群记录，不断章取义）
+            admin_gid = str(notice.get("forward_admin_group") or "").strip()
+            if admin_gid:
+                await forward_violation_context(
+                    event,
+                    buffer=self.msg_buffer,
+                    admin_group_id=admin_gid,
+                    group_id=group_id,
+                    reason=result.reason,
+                    context_count=int(
+                        notice.get("forward_context_count", 60) or 60
+                    ),
+                    also_schedule_aftermath=bool(
+                        notice.get("forward_aftermath", True)
+                    ),
+                    aftermath_delay_sec=int(
+                        notice.get("forward_aftermath_delay", 45) or 45
+                    ),
+                )
+            elif notice.get("notify_group_admins") or notice.get("notify_sessions"):
+                summary = (
+                    f"【群规违规提醒】请管理关注\n"
+                    f"群 {group_id} 用户 {uid}（{event.get_sender_name() or ''}）\n"
+                    f"原因: {result.reason}\n"
+                    f"原文已保留：{(event.message_str or '')[:200]}"
+                )
+                await send_violation_notices(self.context, event, notice, summary)
             if actions.get("stop_event", False):
                 event.stop_event()
             logger.info(
