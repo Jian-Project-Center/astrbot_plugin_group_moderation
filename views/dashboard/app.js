@@ -48,7 +48,13 @@ async function load() {
 
   document.getElementById("mode").value = data.mode || "local";
   document.getElementById("mode-hint").textContent =
-    `处置默认: ${data.on_violate} · 模型后端: ${data.model_backend} · hybrid未命中调模型: ${data.hybrid_on_miss ? "是" : "否"} · 通知: ${data.notice_enabled ? "开" : "关"} (${(data.notify_sessions || []).length} SID)`;
+    `处置默认: ${data.on_violate} · 模型后端: ${data.model_backend} · Provider: ${data.provider_id || "(会话默认)"} · 命中复核: ${data.hybrid_confirm_hit !== false ? "开" : "关"} · 未命中调模型: ${data.hybrid_on_miss ? "是" : "否"} · 通知: ${data.notice_enabled ? "开" : "关"} (${(data.notify_sessions || []).length} SID)`;
+  const backend = data.model_backend || "astrbot";
+  document.getElementById("model-backend").value = backend;
+  document.getElementById("provider-id").value = data.provider_id || "sensenova-6.8";
+  document.getElementById("hybrid-confirm").checked = data.hybrid_confirm_hit !== false;
+  document.getElementById("hybrid-miss").checked = !!data.hybrid_on_miss;
+  syncModelPanels();
   document.getElementById("divide-hint").textContent =
     `当前名单模式: ${data.divide_method === "whitelist" ? "白名单（仅名单内审核）" : "黑名单（名单内不审）"}。可填群号或完整 UMO（群内 /审核会话）。`;
 
@@ -179,3 +185,36 @@ const ctx = await bridge.ready();
 applyTheme(ctx);
 bridge.onContext(applyTheme);
 await load();
+
+
+function syncModelPanels() {
+  const backend = document.getElementById("model-backend").value;
+  document.getElementById("panel-astrbot").style.display =
+    backend === "astrbot" ? "flex" : "none";
+  document.getElementById("panel-custom").style.display =
+    backend === "custom" ? "flex" : "none";
+}
+
+document.getElementById("model-backend").addEventListener("change", syncModelPanels);
+document.getElementById("btn-model-save").addEventListener("click", async () => {
+  const backend = document.getElementById("model-backend").value;
+  const payload = {
+    backend,
+    hybrid_confirm_hit: document.getElementById("hybrid-confirm").checked,
+    hybrid_on_miss: document.getElementById("hybrid-miss").checked,
+  };
+  if (backend === "astrbot") {
+    payload.provider_id = document.getElementById("provider-id").value.trim();
+  } else {
+    payload.custom_base_url = document.getElementById("custom-base").value.trim();
+    payload.custom_api_key = document.getElementById("custom-key").value.trim();
+    payload.custom_model = document.getElementById("custom-model").value.trim();
+  }
+  try {
+    await bridge.apiPost("model/config", payload);
+    toast("模型配置已保存");
+    await load();
+  } catch (e) {
+    toast(e.message || String(e), true);
+  }
+});

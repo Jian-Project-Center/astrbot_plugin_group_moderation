@@ -147,8 +147,44 @@ class ModerationPipeline:
                 default_action=default_action,
             )
         else:
+            # hybrid：默认「本地命中 → 模型复核」，减少「拉人进群」一类误杀
             local = self.local.judge(group_id, text)
-            if local.violate:
+            hybrid_confirm_hit = bool(model_cfg.get("hybrid_confirm_hit", True))
+            if local.violate and hybrid_confirm_hit:
+                confirmed = await self.model.judge(
+                    group_id,
+                    text,
+                    umo=umo,
+                    default_action=default_action,
+                    local_hint=local.reason,
+                )
+                if "模型调用失败" in (confirmed.reason or "") or "无法解析" in (
+                    confirmed.reason or ""
+                ):
+                    # 模型失败时：为防漏拦，仍采用本地结果
+                    result = local
+                    result.source = "hybrid"
+                    result.reason = (
+                        f"{local.reason}（模型复核失败，沿用本地）"
+                    )
+                elif confirmed.violate:
+                    result = confirmed
+                    result.source = "hybrid"
+                    result.reason = (
+                        f"{confirmed.reason}（本地提示：{local.reason}）"
+                    )
+                else:
+                    result = confirmed
+                    result.source = "hybrid"
+                    result.reason = (
+                        confirmed.reason
+                        or f"模型复核不违规（本地曾提示：{local.reason}）"
+                    )
+                    logger.info(
+                        f"[群聊审核] 模型复核放行 group={group_id} "
+                        f"local={local.reason} text={text[:80]}"
+                    )
+            elif local.violate:
                 result = local
                 result.source = "hybrid"
             elif hybrid_on_miss:

@@ -53,6 +53,47 @@
           <div class="chips" id="group-chips"></div>
         </div>
 
+
+        <div class="card span-full">
+          <h2 class="section-title">模型判定（二选一）</h2>
+          <p class="muted">混合模式下：本地命中后交模型复核，减少误杀。选哪个后端就只显示对应配置。</p>
+          <div class="stack" style="margin-top:10px">
+            <div class="row">
+              <label>模型后端</label>
+              <select id="model-backend" style="max-width:280px">
+                <option value="astrbot">AstrBot Provider</option>
+                <option value="custom">自定义 OpenAI 兼容 API</option>
+              </select>
+            </div>
+            <div id="panel-astrbot" class="stack">
+              <div class="row">
+                <label for="provider-id">AstrBot Provider ID</label>
+                <input id="provider-id" type="text" placeholder="例如 sensenova-6.8" style="max-width:320px" />
+              </div>
+              <p class="muted">使用 AstrBot 已配置的聊天模型；推荐填写 sensenova-6.8</p>
+            </div>
+            <div id="panel-custom" class="stack" style="display:none">
+              <div class="row">
+                <label>Base URL</label>
+                <input id="custom-base" type="text" placeholder="https://api.openai.com/v1" style="max-width:420px" />
+              </div>
+              <div class="row">
+                <label>API Key</label>
+                <input id="custom-key" type="password" placeholder="sk-..." style="max-width:420px" />
+              </div>
+              <div class="row">
+                <label>模型名</label>
+                <input id="custom-model" type="text" placeholder="gpt-4o-mini" style="max-width:240px" />
+              </div>
+            </div>
+            <div class="row">
+              <label class="radio"><input type="checkbox" id="hybrid-confirm" checked /> 本地命中后模型复核</label>
+              <label class="radio"><input type="checkbox" id="hybrid-miss" /> 本地未命中也调模型</label>
+              <button id="btn-model-save" type="button">保存模型配置</button>
+            </div>
+          </div>
+        </div>
+
         <div class="card span-full">
           <h2 class="section-title">近期违规（窗口内）</h2>
           <div style="overflow:auto">

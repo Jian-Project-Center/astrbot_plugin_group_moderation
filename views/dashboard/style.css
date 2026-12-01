@@ -203,3 +203,11 @@ button:disabled { opacity: 0.55; cursor: not-allowed; }
   color: var(--accent);
   border-color: transparent;
 }
+
+.radio {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text);
+  font-size: 0.9rem;
+}

@@ -51,6 +51,7 @@ class WebApiRegistrar:
             (f"/{p}/overview", self.overview, ["GET"], "概览"),
             (f"/{p}/groups/set", self.groups_set, ["POST"], "启停群审核"),
             (f"/{p}/mode", self.set_mode, ["POST"], "切换模式"),
+            (f"/{p}/model/config", self.set_model_config, ["POST"], "模型配置"),
             (f"/{p}/reload", self.reload, ["POST"], "重载缓存"),
             (f"/{p}/enabled", self.set_enabled, ["POST"], "总开关"),
             (f"/{p}/violations", self.violations, ["GET"], "违规列表"),
@@ -101,7 +102,10 @@ class WebApiRegistrar:
                 "word_count": len(words),
                 "rules_groups": group_dirs,
                 "model_backend": model.get("backend", "astrbot"),
-                "hybrid_on_miss": bool(model.get("hybrid_on_miss", True)),
+                "hybrid_on_miss": bool(model.get("hybrid_on_miss", False)),
+                "hybrid_confirm_hit": bool(model.get("hybrid_confirm_hit", True)),
+                "provider_id": str(model.get("provider_id") or ""),
+
                 "on_violate": actions.get("on_violate", "delete"),
                 "mute_duration": int(actions.get("mute_duration", 600) or 600),
                 "escalation": {
@@ -142,6 +146,33 @@ class WebApiRegistrar:
             self.config.save_config()
         self._sync()
         return json_response({"ok": True, "mode": mode})
+
+
+    async def set_model_config(self):
+        payload = await request.json(default={})
+        model = dict(self.config.get("model") or {})
+        if "backend" in payload:
+            backend = str(payload.get("backend") or "").strip().lower()
+            if backend not in {"astrbot", "custom"}:
+                return error_response("backend 须为 astrbot/custom", status_code=400)
+            model["backend"] = backend
+        if "provider_id" in payload:
+            model["provider_id"] = str(payload.get("provider_id") or "").strip()
+        if "custom_base_url" in payload:
+            model["custom_base_url"] = str(payload.get("custom_base_url") or "").strip()
+        if "custom_api_key" in payload:
+            model["custom_api_key"] = str(payload.get("custom_api_key") or "").strip()
+        if "custom_model" in payload:
+            model["custom_model"] = str(payload.get("custom_model") or "").strip()
+        if "hybrid_confirm_hit" in payload:
+            model["hybrid_confirm_hit"] = bool(payload.get("hybrid_confirm_hit"))
+        if "hybrid_on_miss" in payload:
+            model["hybrid_on_miss"] = bool(payload.get("hybrid_on_miss"))
+        self.config["model"] = model
+        if hasattr(self.config, "save_config"):
+            self.config.save_config()
+        self._sync()
+        return json_response({"ok": True, "model": model})
 
     async def set_enabled(self):
         payload = await request.json(default={})
