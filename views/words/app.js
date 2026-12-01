@@ -200,7 +200,7 @@ document.getElementById("btn-import-default").addEventListener("click", async ()
   try {
     const r = await bridge.apiPost("words/import_preset", {
       group_id: writeGroupId(),
-      preset_ids: ["ads", "gambling", "scam", "illegal", "adult", "abuse", "quake", "en"],
+      preset_ids: ["ads", "gambling", "scam", "illegal", "adult", "abuse", "quake", "en", "violence"],
     });
     toast(`默认包已导入：新增 ${r.added}`);
     await loadWords();

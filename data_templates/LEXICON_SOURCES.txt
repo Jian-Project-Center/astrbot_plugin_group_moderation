@@ -1,0 +1,5 @@
+词库筛选来源（保留许可声明）：
+- fwwdn/sensitive-stop-words (Apache-2.0): 广告 / 色情类 / 涉枪涉爆
+- konsheng/Sensitive-lexicon (MIT): 广告类型 / 色情词库 / 涉枪涉爆 / 暴恐 / 补充词库
+- LDNOOBW List-of-Dirty-Naughty-Obscene-and-Otherwise-Bad-Words (en)
+已过滤过短易误伤词；未默认导入政治/GFW 全量词库。

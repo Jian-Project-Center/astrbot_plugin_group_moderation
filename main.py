@@ -43,6 +43,7 @@ _PRESET_ALIAS = {
     "低俗": "adult", "色情": "adult",
     "辱骂": "abuse",
     "盼震": "quake", "伪预测": "quake", "地震谣言": "quake", "quake": "quake",
+    "暴恐": "violence", "涉枪": "violence", "violence": "violence",
     "英文": "en", "en": "en",
     "列表": "list", "帮助": "list", "list": "list",
     "ads": "ads", "gambling": "gambling", "scam": "scam",
@@ -151,7 +152,7 @@ class Main(Star):
             "/审核群规 — 预览本群群规\n"
             "/审核写群规 正文… — 直接写入群规文本\n"
             "/审核加词 /审核删词 /审核词表 — 敏感词\n"
-            "/审核词库 [广告|博彩|诈骗|违禁|低俗|辱骂|盼震|英文] — 导入常用违禁词（默认全套）\n"
+            "/审核词库 [广告|博彩|诈骗|违禁|低俗|辱骂|盼震|暴恐|英文] — 导入常用违禁词（默认全套）\n"
             "/审核清违规 [@人|QQ] — 清违规计数\n"
             "/审核帮助 — 本帮助\n"
             "WebUI：插件详情 → dashboard / rules / words"
