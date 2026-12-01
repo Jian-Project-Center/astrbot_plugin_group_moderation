@@ -90,6 +90,47 @@ class Main(Star):
         logger.info(
             f"[群聊审核] 已加载，数据目录: {data}，模式: {self.config.get('mode')}"
         )
+        # 可选自检：存在 _ai_selftest.flag 则延迟等待 Provider 就绪后跑一次模型判定
+        flag = data / "_ai_selftest.flag"
+        if flag.exists():
+            try:
+                flag.unlink(missing_ok=True)
+            except Exception:
+                pass
+            import asyncio
+
+            async def _selftest() -> None:
+                await asyncio.sleep(12)
+                sample = "无界群人太少了，我要拉人进群"
+                try:
+                    r = await self.pipeline.model.judge(
+                        "0",
+                        sample,
+                        default_action="delete",
+                        local_hint="命中：拉人进群（启动自检）",
+                    )
+                    out = data / "_ai_selftest_result.txt"
+                    out.write_text(
+                        f"violate={r.violate}\naction={r.action}\n"
+                        f"reason={r.reason}\nsource={r.source}\n",
+                        encoding="utf-8",
+                    )
+                    logger.info(
+                        f"[群聊审核] AI自检完成 violate={r.violate} reason={r.reason}"
+                    )
+                except Exception as e:
+                    logger.error(f"[群聊审核] AI自检异常: {e}")
+                    try:
+                        (data / "_ai_selftest_result.txt").write_text(
+                            f"error={e}\n", encoding="utf-8"
+                        )
+                    except Exception:
+                        pass
+
+            try:
+                asyncio.create_task(_selftest())
+            except Exception as e:
+                logger.warning(f"[群聊审核] 无法调度 AI自检: {e}")
 
     async def terminate(self) -> None:
         logger.info("[群聊审核] 已卸载")
@@ -154,9 +195,50 @@ class Main(Star):
             "/审核加词 /审核删词 /审核词表 — 敏感词\n"
             "/审核词库 [广告|博彩|诈骗|违禁|低俗|辱骂|盼震|暴恐|英文] — 导入常用违禁词（默认全套）\n"
             "/审核清违规 [@人|QQ] — 清违规计数\n"
+            "/审核测AI [可选样例句] — 测试模型判定\n"
             "/审核帮助 — 本帮助\n"
             "WebUI：插件详情 → dashboard / rules / words"
         )
+
+    @filter.permission_type(filter.PermissionType.ADMIN)
+    @filter.command("审核测AI", alias={"审核测模型"})
+    async def cmd_test_ai(self, event: AstrMessageEvent):
+        """测试模型判定是否可用"""
+        self._sync_config()
+        gid = self._require_group(event) or "0"
+        umo = str(getattr(event, "unified_msg_origin", "") or "")
+        sample = _strip_cmd(event.message_str, "审核测AI", "审核测模型")
+        if not sample:
+            sample = "无界群人太少了，我要拉人进群"
+        model_cfg = self.config.get("model") or {}
+        try:
+            result = await self.pipeline.model.judge(
+                gid,
+                sample,
+                umo=umo or None,
+                default_action="delete",
+                local_hint="命中：拉人进群（自检）",
+            )
+            yield event.plain_result(
+                "【模型判定自检】
+"
+                f"backend: {model_cfg.get('backend', 'astrbot')}
+"
+                f"provider_id: {model_cfg.get('provider_id') or '(会话默认)'}
+"
+                f"样例: {sample}
+"
+                f"violate: {result.violate}
+"
+                f"action: {result.action}
+"
+                f"reason: {result.reason}
+"
+                f"source: {result.source}"
+            )
+        except Exception as e:
+            logger.error(f"[群聊审核] 测AI失败: {e}")
+            yield event.plain_result(f"模型自检失败: {e}")
 
     @filter.permission_type(filter.PermissionType.ADMIN)
     @filter.command("审核状态")
@@ -187,6 +269,9 @@ class Main(Star):
             f"群规字数: {len(rules)}\n"
             f"敏感词条数: {len(words)}\n"
             f"模型后端: {(self.config.get('model') or {}).get('backend', 'astrbot')}\n"
+            f"Provider: {(self.config.get('model') or {}).get('provider_id') or '(会话默认)'}\n"
+            f"命中复核: {bool((self.config.get('model') or {}).get('hybrid_confirm_hit', True))}\n"
+            f"未命中调模型: {bool((self.config.get('model') or {}).get('hybrid_on_miss', False))}\n"
             f"违规通知: {bool(notice.get('enabled'))} "
             f"会话数={len(notice.get('notify_sessions') or [])}\n"
             f"违规升级: {bool(esc.get('enabled', True))} "

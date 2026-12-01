@@ -92,8 +92,8 @@
       "provider_id": {
         "description": "AstrBot Provider ID",
         "type": "string",
-        "hint": "选择已配置的聊天 Provider，例如 sensenova-6.8；留空则尝试使用当前会话默认模型",
-        "default": "sensenova-6.8",
+        "hint": "选择已配置的聊天 Provider，推荐 openai/sensenova-6.8-flash-lite；也可填短名 sensenova-6.8 自动匹配。留空则用会话默认模型",
+        "default": "openai/sensenova-6.8-flash-lite",
         "_special": "select_provider",
         "condition": {
           "backend": "astrbot"
@@ -134,7 +134,7 @@
         "description": "审核系统提示词",
         "type": "text",
         "hint": "要求模型只输出 JSON",
-        "default": "你是群聊内容审核助手。根据群规与用户消息判断是否违规。只输出 JSON，不要其它文字：{\"violate\": true/false, \"reason\": \"简短原因\", \"action\": \"warn|delete|mute|kick\"}。正常闲聊、讨论本群人少想邀请朋友进群等不要判违规；仅明显广告引流/博彩/诈骗/色情/违禁/辱骂/盼震伪预报/暴恐等才 violate=true；不确定则 violate=false。"
+        "default": "你是群聊内容审核助手。根据群规与用户消息判断是否违规。只输出 JSON，不要其它文字：{\"violate\": true/false, \"reason\": \"简短原因\", \"action\": \"warn|delete|mute|kick\"}。正常闲聊、讨论本群人少想邀请朋友进群等不要判违规；仅明显广告引流/博彩/诈骗/色情/违禁/辱骂/盼震伪预报/暴恐等才 violate=true；敏感词字面命中但语境正常时优先不违规；不确定则 violate=false。"
       },
       "hybrid_on_miss": {
         "description": "混合模式：本地未命中也调用模型",
@@ -147,6 +147,12 @@
         "type": "bool",
         "hint": "强烈建议开启。可避免「拉人进群」等字面命中但语境正常的误杀",
         "default": true
+      },
+      "hybrid_fail_closed": {
+        "description": "混合复核失败时沿用本地命中",
+        "type": "bool",
+        "hint": "默认关闭=复核失败则放行（减少误杀）。开启后复核失败仍按本地敏感词处置",
+        "default": false
       }
     }
   },

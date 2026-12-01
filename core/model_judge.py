@@ -51,6 +51,16 @@ def _normalize_action(raw: Any, default: ActionName = "delete") -> ActionName:
     return default
 
 
+def _resp_text(resp: Any) -> str:
+    if resp is None:
+        return ""
+    for attr in ("completion_text", "result_chain", "text"):
+        val = getattr(resp, attr, None)
+        if isinstance(val, str) and val.strip():
+            return val
+    return str(resp or "")
+
+
 class ModelJudge:
     def __init__(self, context: Context, config: dict) -> None:
         self.context = context
@@ -113,14 +123,82 @@ class ModelJudge:
             source="model",
         )
 
+    def _provider_candidates(self, configured: str) -> list[str]:
+        """把用户填写的短名扩成可能的完整 Provider ID。"""
+        raw = (configured or "").strip()
+        out: list[str] = []
+        if raw:
+            out.append(raw)
+            if "/" not in raw:
+                out.append(f"openai/{raw}")
+                # sensenova-6.8 -> openai/sensenova-6.8-flash-lite 等模糊匹配稍后处理
+        # 去重保序
+        seen: set[str] = set()
+        uniq: list[str] = []
+        for x in out:
+            if x not in seen:
+                seen.add(x)
+                uniq.append(x)
+        return uniq
+
+    async def _list_provider_ids(self) -> list[str]:
+        ids: list[str] = []
+        pm = getattr(self.context, "provider_manager", None)
+        if pm is not None:
+            for attr in ("provider_insts", "providers", "llm_provider_insts"):
+                insts = getattr(pm, attr, None)
+                if isinstance(insts, dict):
+                    ids.extend(str(k) for k in insts.keys())
+                elif isinstance(insts, list):
+                    for p in insts:
+                        try:
+                            if hasattr(p, "meta"):
+                                ids.append(str(p.meta().id))
+                        except Exception:
+                            pass
+        # 去重
+        seen: set[str] = set()
+        out: list[str] = []
+        for i in ids:
+            if i and i not in seen:
+                seen.add(i)
+                out.append(i)
+        return out
+
     async def _resolve_provider_id(self, umo: str | None) -> str:
         cfg = self._model_cfg()
-        provider_id = str(cfg.get("provider_id") or "").strip()
-        if provider_id:
-            return provider_id
+        configured = str(cfg.get("provider_id") or "").strip()
+        candidates = self._provider_candidates(configured)
+
+        # 1) 精确 / 常见前缀
+        for pid in candidates:
+            if await self._provider_exists(pid):
+                return pid
+
+        # 2) 模糊：配置含 sensenova-6.8 时匹配已加载列表
+        all_ids = await self._list_provider_ids()
+        needle = configured.lower().replace("openai/", "")
+        if needle:
+            for pid in all_ids:
+                low = pid.lower()
+                if needle in low or low.endswith("/" + needle):
+                    logger.info(f"[群聊审核] Provider 模糊匹配 {configured!r} -> {pid}")
+                    return pid
+            # sensenova-6.8 优先 flash-lite
+            if "sensenova" in needle:
+                for prefer in (
+                    "openai/sensenova-6.8-flash-lite",
+                    "openai/sensenova-6.8-flash",
+                    "openai/sensenova-u1.5-lite",
+                ):
+                    if prefer in all_ids or await self._provider_exists(prefer):
+                        return prefer
+
+        # 3) 会话默认
         if umo and hasattr(self.context, "get_current_chat_provider_id"):
             try:
-                pid = await self.context.get_current_chat_provider_id(umo=umo)
+                fn = self.context.get_current_chat_provider_id
+                pid = await fn(umo=umo) if _is_coro_fn(fn) else fn(umo=umo)
                 if pid:
                     return str(pid)
             except Exception as e:
@@ -143,10 +221,45 @@ class ModelJudge:
                     return str(prov.meta().id)
             except Exception as e:
                 logger.warning(f"[群聊审核] get_using_provider 失败: {e}")
+
+        if all_ids:
+            logger.warning(
+                f"[群聊审核] 回退使用第一个可用 Provider: {all_ids[0]} "
+                f"(配置={configured!r})"
+            )
+            return all_ids[0]
+
         raise RuntimeError(
             "未找到可用 AstrBot Provider。请在插件配置「模型判定」选择 Provider "
-            "（例如 sensenova-6.8），或确保会话已绑定聊天模型。"
+            "（例如 openai/sensenova-6.8-flash-lite），或确保会话已绑定聊天模型。"
         )
+
+    async def _provider_exists(self, provider_id: str) -> bool:
+        if not provider_id:
+            return False
+        if hasattr(self.context, "get_provider_by_id"):
+            try:
+                prov = self.context.get_provider_by_id(provider_id)
+                if prov is not None:
+                    return True
+            except TypeError:
+                try:
+                    prov = self.context.get_provider_by_id(provider_id=provider_id)
+                    if prov is not None:
+                        return True
+                except Exception:
+                    return False
+            except Exception:
+                return False
+        pm = getattr(self.context, "provider_manager", None)
+        if pm is not None and hasattr(pm, "get_provider_by_id"):
+            try:
+                fn = pm.get_provider_by_id
+                prov = await fn(provider_id) if _is_coro_fn(fn) else fn(provider_id)
+                return prov is not None
+            except Exception:
+                return False
+        return False
 
     async def _call_astrbot(
         self, system_prompt: str, user_prompt: str, *, umo: str | None
@@ -154,14 +267,22 @@ class ModelJudge:
         provider_id = await self._resolve_provider_id(umo)
         logger.info(f"[群聊审核] 调用 AstrBot Provider: {provider_id}")
 
+        errors: list[str] = []
+
         if hasattr(self.context, "llm_generate"):
-            resp = await self.context.llm_generate(
-                chat_provider_id=provider_id,
-                prompt=user_prompt,
-                system_prompt=system_prompt,
-            )
-            text = getattr(resp, "completion_text", None) or str(resp)
-            return text
+            try:
+                resp = await self.context.llm_generate(
+                    chat_provider_id=provider_id,
+                    prompt=user_prompt,
+                    system_prompt=system_prompt,
+                )
+                text = _resp_text(resp)
+                if text.strip():
+                    return text
+                errors.append("llm_generate 返回空")
+            except Exception as e:
+                errors.append(f"llm_generate: {e}")
+                logger.warning(f"[群聊审核] llm_generate 失败，尝试 text_chat: {e}")
 
         prov = None
         if hasattr(self.context, "get_provider_by_id"):
@@ -169,13 +290,30 @@ class ModelJudge:
                 prov = self.context.get_provider_by_id(provider_id)
             except TypeError:
                 prov = self.context.get_provider_by_id(provider_id=provider_id)
+            except Exception as e:
+                errors.append(f"get_provider_by_id: {e}")
         if prov is None:
-            raise RuntimeError(f"Provider 不存在: {provider_id}")
+            pm = getattr(self.context, "provider_manager", None)
+            if pm is not None and hasattr(pm, "get_provider_by_id"):
+                try:
+                    fn = pm.get_provider_by_id
+                    prov = await fn(provider_id) if _is_coro_fn(fn) else fn(provider_id)
+                except Exception as e:
+                    errors.append(f"provider_manager: {e}")
+        if prov is None:
+            raise RuntimeError(
+                f"Provider 不存在或不可用: {provider_id}; " + "; ".join(errors)
+            )
         resp = await prov.text_chat(
             prompt=user_prompt,
             system_prompt=system_prompt,
         )
-        return getattr(resp, "completion_text", None) or str(resp)
+        text = _resp_text(resp)
+        if not text.strip():
+            raise RuntimeError(
+                f"Provider {provider_id} 返回空; " + "; ".join(errors)
+            )
+        return text
 
     async def _call_custom(self, system_prompt: str, user_prompt: str) -> str:
         cfg = self._model_cfg()
@@ -206,3 +344,12 @@ class ModelJudge:
             .get("message", {})
             .get("content", "")
         )
+
+
+def _is_coro_fn(fn: Any) -> bool:
+    try:
+        import inspect
+
+        return inspect.iscoroutinefunction(fn)
+    except Exception:
+        return False

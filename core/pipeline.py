@@ -151,6 +151,10 @@ class ModerationPipeline:
             local = self.local.judge(group_id, text)
             hybrid_confirm_hit = bool(model_cfg.get("hybrid_confirm_hit", True))
             if local.violate and hybrid_confirm_hit:
+                logger.info(
+                    f"[群聊审核] 本地命中，交模型复核 group={group_id} "
+                    f"hint={local.reason} text={text[:80]}"
+                )
                 confirmed = await self.model.judge(
                     group_id,
                     text,
@@ -161,12 +165,28 @@ class ModerationPipeline:
                 if "模型调用失败" in (confirmed.reason or "") or "无法解析" in (
                     confirmed.reason or ""
                 ):
-                    # 模型失败时：为防漏拦，仍采用本地结果
-                    result = local
-                    result.source = "hybrid"
-                    result.reason = (
-                        f"{local.reason}（模型复核失败，沿用本地）"
-                    )
+                    # 复核链路失败时放行，避免「拉人进群」等误杀在 AI 不可用时继续误判
+                    # （可用 hybrid_fail_closed=true 改回沿用本地命中）
+                    fail_closed = bool(model_cfg.get("hybrid_fail_closed", False))
+                    if fail_closed:
+                        result = local
+                        result.source = "hybrid"
+                        result.reason = (
+                            f"{local.reason}（模型复核失败，沿用本地）"
+                        )
+                    else:
+                        result = confirmed
+                        result.violate = False
+                        result.action = "pass"
+                        result.source = "hybrid"
+                        result.reason = (
+                            f"模型复核失败已放行（本地曾提示：{local.reason}；"
+                            f"{confirmed.reason}）"
+                        )
+                        logger.warning(
+                            f"[群聊审核] 模型复核失败放行 group={group_id} "
+                            f"local={local.reason} err={confirmed.reason}"
+                        )
                 elif confirmed.violate:
                     result = confirmed
                     result.source = "hybrid"
