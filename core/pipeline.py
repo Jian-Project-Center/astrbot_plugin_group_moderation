@@ -122,7 +122,7 @@ class ModerationPipeline:
 
         # 先入缓冲（含管理/空文本/图片），保证合并转发有完整前因后果
         notice_cfg_early = self.config.get("notice", {}) or {}
-        buf_len = int(notice_cfg_early.get("forward_buffer_size", 120) or 120)
+        buf_len = int(notice_cfg_early.get("forward_buffer_size", 2000) or 2000)
         if getattr(self.msg_buffer, "maxlen", 0) != max(20, buf_len):
             self.msg_buffer.set_maxlen(buf_len)
         self.msg_buffer.add_event(event)
@@ -283,13 +283,13 @@ class ModerationPipeline:
                     group_id=group_id,
                     reason=result.reason,
                     context_count=int(
-                        notice.get("forward_context_count", 60) or 60
+                        notice.get("forward_context_count", 0) or 0
                     ),
                     also_schedule_aftermath=bool(
                         notice.get("forward_aftermath", True)
                     ),
                     aftermath_delay_sec=int(
-                        notice.get("forward_aftermath_delay", 45) or 45
+                        notice.get("forward_aftermath_delay", 60) or 60
                     ),
                 )
             elif notice.get("notify_group_admins") or notice.get("notify_sessions"):

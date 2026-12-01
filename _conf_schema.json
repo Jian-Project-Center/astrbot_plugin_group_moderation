@@ -275,14 +275,14 @@
       "forward_context_count": {
         "description": "合并转发上下文条数",
         "type": "int",
-        "default": 60,
-        "hint": "含前因后果，尽量多带完整记录，避免断章取义；建议 40～80"
+        "default": 0,
+        "hint": "0=不截断，尽量从开始到结束全量合并转发（超长自动分段）；填正整数则最多转发该条数"
       },
       "forward_buffer_size": {
         "description": "本机消息缓冲条数/每群",
         "type": "int",
-        "default": 120,
-        "hint": "内存环形缓存，用于补全协议历史接口可能漏掉的消息"
+        "default": 2000,
+        "hint": "每群内存缓冲上限；越大越能补全协议历史遗漏，建议 1000～5000"
       },
       "notify_group_admins": {
         "description": "违规时 @ 本群管理",
@@ -307,12 +307,12 @@
         "description": "延迟补发后果消息",
         "type": "bool",
         "default": true,
-        "hint": "确认违规后等待一段时间，再把后续聊天合并转发到管理群"
+        "hint": "确认违规后多轮等待并补发后续聊天，尽量覆盖到讨论结束"
       },
       "forward_aftermath_delay": {
         "description": "后果补发延迟（秒）",
         "type": "int",
-        "default": 45
+        "default": 60
       }
     }
   },

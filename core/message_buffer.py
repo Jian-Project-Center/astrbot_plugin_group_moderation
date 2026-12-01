@@ -24,8 +24,8 @@ class BufferedMessage:
 
 
 class GroupMessageBuffer:
-    def __init__(self, maxlen: int = 120) -> None:
-        self.maxlen = max(20, int(maxlen))
+    def __init__(self, maxlen: int = 2000) -> None:
+        self.maxlen = max(100, int(maxlen))
         self._buf: dict[str, deque[BufferedMessage]] = defaultdict(
             lambda: deque(maxlen=self.maxlen)
         )
@@ -62,16 +62,18 @@ class GroupMessageBuffer:
         return item
 
     def snapshot(
-        self, group_id: str, *, around_id: str | None = None, limit: int = 50
+        self, group_id: str, *, around_id: str | None = None, limit: int = 0
     ) -> list[BufferedMessage]:
         dq = list(self._buf.get(str(group_id), ()))
         if not dq:
             return []
+        # limit<=0：返回该群缓冲内全部消息（从开始到当前）
+        if int(limit) <= 0:
+            return dq
         limit = max(5, min(int(limit), self.maxlen))
         if around_id:
             idx = next((i for i, x in enumerate(dq) if x.message_id == str(around_id)), None)
             if idx is not None:
-                # 尽量多取前因，少量后果（若缓冲里已有后续）
                 before = max(0, limit - 3)
                 start = max(0, idx - before)
                 end = min(len(dq), idx + 4)
