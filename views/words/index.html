@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>群聊审核 · 违禁词</title>
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <div class="wrap">
+      <div class="hero">
+        <div>
+          <h1>违禁词填写</h1>
+          <p>维护全局或群级敏感词：批量粘贴、分类预设一键导入、搜索删除。</p>
+        </div>
+        <div class="actions">
+          <button id="btn-refresh" class="secondary" type="button">刷新</button>
+          <button id="btn-reload" class="secondary" type="button">重载缓存</button>
+        </div>
+      </div>
+
+      <div class="grid">
+        <div class="card span-2">
+          <h2 class="section-title">写入范围</h2>
+          <div class="row">
+            <label class="radio"><input type="radio" name="scope" value="global" checked /> 全局词库</label>
+            <label class="radio"><input type="radio" name="scope" value="group" /> 指定群</label>
+            <input id="group-id" type="text" placeholder="群号" style="max-width:200px" disabled />
+          </div>
+          <p class="muted" id="scope-meta" style="margin-top:10px"></p>
+        </div>
+
+        <div class="card span-2">
+          <h2 class="section-title">当前统计</h2>
+          <div class="row" id="stats-row">
+            <span class="badge" id="stat-global">全局 0</span>
+            <span class="badge" id="stat-group">群级 0</span>
+            <span class="badge" id="stat-merged">合并 0</span>
+          </div>
+        </div>
+
+        <div class="card span-full">
+          <h2 class="section-title">常用违禁词预设</h2>
+          <p class="muted">勾选后导入到当前范围（已存在的词不会重复添加）。「辱骂」包默认不在主词库，需手动勾选。</p>
+          <div class="preset-grid" id="preset-box"></div>
+          <div class="row" style="margin-top:12px">
+            <button id="btn-import-preset" type="button">导入勾选预设</button>
+            <button id="btn-import-default" class="secondary" type="button">导入默认包（广告+博彩+诈骗+违禁+低俗）</button>
+          </div>
+        </div>
+
+        <div class="card span-full">
+          <h2 class="section-title">批量填写</h2>
+          <p class="muted">一行一个；也可用空格 / 逗号分隔。支持从别处整段粘贴。</p>
+          <textarea id="word-text" placeholder="例如：&#10;加微信&#10;刷单赚钱&#10;六合彩"></textarea>
+          <div class="row" style="margin-top:10px">
+            <button id="btn-add" type="button">追加写入</button>
+            <button id="btn-replace" class="danger" type="button">覆盖当前范围</button>
+            <button id="btn-clear-box" class="secondary" type="button">清空输入框</button>
+          </div>
+        </div>
+
+        <div class="card span-full">
+          <h2 class="section-title">词库列表</h2>
+          <div class="row" style="margin-bottom:10px">
+            <input id="filter" type="text" placeholder="搜索过滤…" style="max-width:280px" />
+            <select id="list-mode" style="max-width:180px">
+              <option value="scope">仅当前范围</option>
+              <option value="merged">合并展示</option>
+            </select>
+            <button id="btn-del-filtered" class="secondary" type="button">删除过滤结果</button>
+          </div>
+          <p class="muted" id="words-meta"></p>
+          <div class="chips" id="word-chips"></div>
+        </div>
+      </div>
+    </div>
+    <div id="toast" class="toast"></div>
+    <script type="module" src="./app.js"></script>
+  </body>
+</html>

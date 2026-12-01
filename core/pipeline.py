@@ -26,6 +26,7 @@ _SKIP_CMDS = (
     "mod_import",
     "mod_word",
     "mod_words",
+    "mod_word_preset",
     "mod_help",
     "mod_rules",
     "mod_group",

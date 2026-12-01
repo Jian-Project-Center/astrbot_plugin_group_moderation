@@ -135,10 +135,9 @@ document.getElementById("btn-upload").addEventListener("click", async () => {
 async function addWords(globalOnly) {
   const raw = document.getElementById("word-input").value.trim();
   if (!raw) return toast("请输入敏感词", true);
-  const words = raw.split(/[\s,，]+/).filter(Boolean);
   const group_id = globalOnly ? null : currentGroup() || null;
   try {
-    const r = await bridge.apiPost("words/add", { group_id, words });
+    const r = await bridge.apiPost("words/add", { group_id, text: raw });
     toast(`新增 ${r.added} 条`);
     document.getElementById("word-input").value = "";
     if (currentGroup()) await loadGroup();

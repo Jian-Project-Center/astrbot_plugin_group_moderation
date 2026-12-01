@@ -46,11 +46,12 @@
         </div>
 
         <div class="card span-full">
-          <h2 class="section-title">敏感词</h2>
-          <div class="row">
-            <input id="word-input" type="text" placeholder="多个词用空格分隔" />
-            <button id="btn-word-add" type="button">添加（当前群优先）</button>
-            <button id="btn-word-add-global" class="secondary" type="button">添加到全局</button>
+          <h2 class="section-title">敏感词（快捷）</h2>
+          <p class="muted">完整填写 / 预设导入请用插件视图 <strong>words</strong>。</p>
+          <textarea id="word-input" placeholder="一行一个，或空格/逗号分隔&#10;例如：加微信&#10;刷单赚钱" style="min-height:110px;margin-top:8px"></textarea>
+          <div class="row" style="margin-top:10px">
+            <button id="btn-word-add" type="button">追加到当前群</button>
+            <button id="btn-word-add-global" class="secondary" type="button">追加到全局</button>
           </div>
           <p class="muted" id="words-meta" style="margin:10px 0"></p>
           <div class="chips" id="word-chips"></div>

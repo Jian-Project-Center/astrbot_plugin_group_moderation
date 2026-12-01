@@ -41,7 +41,7 @@ async function load() {
       <div class="stat-value">${(data.control_list || []).length}</div>
     </div>
     <div class="card">
-      <div class="stat-label">敏感词</div>
+      <div class="stat-label">敏感词（见 words 视图）</div>
       <div class="stat-value">${data.word_count}</div>
     </div>
   `;

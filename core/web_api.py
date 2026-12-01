@@ -19,7 +19,15 @@ from .rules_import import (
     load_group_rules_text,
     save_rules_text,
 )
-from .words_admin import add_words, list_words, remove_words
+from .word_presets import list_presets, words_for_presets
+from .words_admin import (
+    add_words,
+    list_words,
+    list_words_detail,
+    parse_words_text,
+    remove_words,
+    replace_words,
+)
 
 
 class WebApiRegistrar:
@@ -54,6 +62,9 @@ class WebApiRegistrar:
             (f"/{p}/words", self.get_words, ["GET"], "敏感词列表"),
             (f"/{p}/words/add", self.words_add, ["POST"], "加敏感词"),
             (f"/{p}/words/del", self.words_del, ["POST"], "删敏感词"),
+            (f"/{p}/words/replace", self.words_replace, ["POST"], "覆盖敏感词"),
+            (f"/{p}/words/presets", self.words_presets, ["GET"], "违禁词预设包"),
+            (f"/{p}/words/import_preset", self.words_import_preset, ["POST"], "导入预设违禁词"),
         ]
         for route, handler, methods, desc in routes:
             try:
@@ -255,15 +266,19 @@ class WebApiRegistrar:
 
     async def get_words(self):
         gid = str(request.query.get("group_id") or "").strip() or None
-        words = list_words(gid)
-        return json_response({"group_id": gid, "words": words, "count": len(words)})
+        detail = list_words_detail(gid)
+        return json_response(detail)
 
     async def words_add(self):
         payload = await request.json(default={})
         gid = str(payload.get("group_id") or "").strip() or None
         words = payload.get("words") or []
+        text = payload.get("text")
+        if text:
+            base = list(words) if isinstance(words, list) else []
+            words = base + parse_words_text(str(text))
         if isinstance(words, str):
-            words = words.replace(",", " ").split()
+            words = parse_words_text(words)
         if not isinstance(words, list) or not words:
             return error_response("words 不能为空", status_code=400)
         added, path = add_words([str(x) for x in words], group_id=gid)
@@ -275,9 +290,50 @@ class WebApiRegistrar:
         gid = str(payload.get("group_id") or "").strip() or None
         words = payload.get("words") or []
         if isinstance(words, str):
-            words = words.replace(",", " ").split()
+            words = parse_words_text(words)
         if not isinstance(words, list) or not words:
             return error_response("words 不能为空", status_code=400)
         removed, path = remove_words([str(x) for x in words], group_id=gid)
         self.pipeline.reload()
         return json_response({"ok": True, "removed": removed, "path": str(path)})
+
+    async def words_replace(self):
+        payload = await request.json(default={})
+        gid = str(payload.get("group_id") or "").strip() or None
+        words = payload.get("words") or []
+        text = payload.get("text")
+        if text is not None:
+            words = parse_words_text(str(text))
+        elif isinstance(words, str):
+            words = parse_words_text(words)
+        if not isinstance(words, list):
+            return error_response("words 格式错误", status_code=400)
+        count, path = replace_words([str(x) for x in words], group_id=gid)
+        self.pipeline.reload()
+        return json_response({"ok": True, "count": count, "path": str(path)})
+
+    async def words_presets(self):
+        return json_response({"items": list_presets()})
+
+    async def words_import_preset(self):
+        payload = await request.json(default={})
+        gid = str(payload.get("group_id") or "").strip() or None
+        ids = payload.get("preset_ids") or payload.get("ids") or []
+        if isinstance(ids, str):
+            ids = [x.strip() for x in ids.replace(",", " ").split() if x.strip()]
+        if not isinstance(ids, list) or not ids:
+            return error_response("preset_ids 不能为空", status_code=400)
+        words = words_for_presets([str(x) for x in ids])
+        if not words:
+            return error_response("未找到可用预设词条", status_code=400)
+        added, path = add_words(words, group_id=gid)
+        self.pipeline.reload()
+        return json_response(
+            {
+                "ok": True,
+                "added": added,
+                "total_in_presets": len(words),
+                "path": str(path),
+                "preset_ids": ids,
+            }
+        )

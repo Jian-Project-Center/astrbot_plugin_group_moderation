@@ -23,6 +23,7 @@ from .core.rules_import import (
 )
 from .core.session_ids import extract_group_id, session_info
 from .core.web_api import WebApiRegistrar
+from .core.word_presets import list_presets, words_for_presets
 from .core.words_admin import add_words, list_words, remove_words
 
 
@@ -43,12 +44,20 @@ class Main(Star):
     async def initialize(self) -> None:
         data = plugin_data_dir()
         sw = sensitive_words_path()
-        if not sw.exists():
-            tmpl = Path(__file__).parent / "data_templates" / "sensitive_words.txt"
-            if tmpl.exists():
-                shutil.copyfile(tmpl, sw)
-            else:
-                sw.write_text("# 一行一个敏感词\n", encoding="utf-8")
+        tmpl = Path(__file__).parent / "data_templates" / "sensitive_words.txt"
+        need_seed = not sw.exists()
+        if sw.exists():
+            # 仅注释/空文件时补种默认词库
+            body = [
+                ln.strip()
+                for ln in sw.read_text(encoding="utf-8", errors="replace").splitlines()
+                if ln.strip() and not ln.strip().startswith("#")
+            ]
+            need_seed = len(body) == 0
+        if need_seed and tmpl.exists():
+            shutil.copyfile(tmpl, sw)
+        elif not sw.exists():
+            sw.write_text("# 一行一个敏感词\n", encoding="utf-8")
         self.pipeline.update_config(dict(self.config))
         self.pipeline.reload()
         logger.info(
@@ -124,9 +133,10 @@ class Main(Star):
             "/mod_rules — 预览本群群规\n"
             "/mod_rules_set 正文… — 直接写入群规文本\n"
             "/mod_word_add / mod_word_del / mod_word_list — 敏感词\n"
+            "/mod_word_preset [包名…] — 导入常用违禁词预设（默认全套）\n"
             "/mod_clear_violations [@人|QQ] — 清违规计数\n"
             "/mod_help — 本帮助\n"
-            "WebUI：插件详情 → dashboard / rules 视图"
+            "WebUI：插件详情 → dashboard / rules / words"
         )
 
     @filter.permission_type(filter.PermissionType.ADMIN)
@@ -328,6 +338,39 @@ class Main(Star):
         if more > 0:
             text += f" …（还有 {more} 条）"
         yield event.plain_result(f"敏感词共 {len(words)} 条：\n{text}")
+
+
+    @filter.permission_type(filter.PermissionType.ADMIN)
+    @filter.command("mod_word_preset")
+    async def mod_word_preset(self, event: AstrMessageEvent):
+        """导入内置违禁词预设：/mod_word_preset [ads gambling scam illegal adult abuse]"""
+        gid = self._require_group(event)
+        body = _strip_cmd(event.message_str, "mod_word_preset")
+        parts = [p.lower() for p in body.split() if p.strip()] if body else []
+        items = list_presets()
+        known = {it["id"] for it in items}
+        if parts == ["list"] or parts == ["帮助"]:
+            lines = [
+                f"{it['id']} — {it['title']}（{it['count']}）"
+                + (" · 默认" if it.get("default") else "")
+                for it in items
+            ]
+            yield event.plain_result("可用预设：\n" + "\n".join(lines))
+            return
+        if not parts:
+            parts = [it["id"] for it in items if it.get("default")]
+        bad = [p for p in parts if p not in known]
+        if bad:
+            yield event.plain_result(
+                f"未知预设: {', '.join(bad)}。可用 /mod_word_preset list 查看。"
+            )
+            return
+        words = words_for_presets(parts)
+        added, path = add_words(words, group_id=gid)
+        self.pipeline.reload()
+        yield event.plain_result(
+            f"已导入预设 {', '.join(parts)}：新增 {added} / 合计 {len(words)} -> {path}"
+        )
 
     @filter.permission_type(filter.PermissionType.ADMIN)
     @filter.command("mod_clear_violations")
