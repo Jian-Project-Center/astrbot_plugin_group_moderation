@@ -50,7 +50,7 @@ async function load() {
   document.getElementById("mode-hint").textContent =
     `处置默认: ${data.on_violate} · 模型后端: ${data.model_backend} · hybrid未命中调模型: ${data.hybrid_on_miss ? "是" : "否"} · 通知: ${data.notice_enabled ? "开" : "关"} (${(data.notify_sessions || []).length} SID)`;
   document.getElementById("divide-hint").textContent =
-    `当前名单模式: ${data.divide_method === "whitelist" ? "白名单（仅名单内审核）" : "黑名单（名单内不审）"}。可填群号或完整 UMO（群内 /mod_sid）。`;
+    `当前名单模式: ${data.divide_method === "whitelist" ? "白名单（仅名单内审核）" : "黑名单（名单内不审）"}。可填群号或完整 UMO（群内 /审核会话）。`;
 
   const chips = document.getElementById("group-chips");
   const list = data.control_list || [];

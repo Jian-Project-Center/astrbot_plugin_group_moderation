@@ -26,12 +26,37 @@ from .core.web_api import WebApiRegistrar
 from .core.word_presets import list_presets, words_for_presets
 from .core.words_admin import add_words, list_words, remove_words
 
+_MODE_MAP = {
+    "本地": "local",
+    "模型": "model",
+    "混合": "hybrid",
+    "local": "local",
+    "model": "model",
+    "hybrid": "hybrid",
+}
 
-def _strip_cmd(message_str: str, cmd: str) -> str:
+_PRESET_ALIAS = {
+    "广告": "ads", "广告引流": "ads",
+    "博彩": "gambling", "赌博": "gambling",
+    "诈骗": "scam",
+    "违禁": "illegal", "违禁交易": "illegal",
+    "低俗": "adult", "色情": "adult",
+    "辱骂": "abuse",
+    "列表": "list", "帮助": "list", "list": "list",
+    "ads": "ads", "gambling": "gambling", "scam": "scam",
+    "illegal": "illegal", "adult": "adult", "abuse": "abuse",
+}
+
+
+def _strip_cmd(message_str: str, *cmds: str) -> str:
     text = (message_str or "").strip()
     text = re.sub(r"^[／/！!]*", "", text)
-    pattern = re.compile(rf"^{re.escape(cmd)}\s*", re.IGNORECASE)
-    return pattern.sub("", text, count=1).strip()
+    for cmd in cmds:
+        pattern = re.compile(rf"^{re.escape(cmd)}\s*", re.IGNORECASE)
+        new = pattern.sub("", text, count=1)
+        if new != text:
+            return new.strip()
+    return text.strip()
 
 
 class Main(Star):
@@ -47,7 +72,6 @@ class Main(Star):
         tmpl = Path(__file__).parent / "data_templates" / "sensitive_words.txt"
         need_seed = not sw.exists()
         if sw.exists():
-            # 仅注释/空文件时补种默认词库
             body = [
                 ln.strip()
                 for ln in sw.read_text(encoding="utf-8", errors="replace").splitlines()
@@ -74,10 +98,6 @@ class Main(Star):
         gid = str(event.message_obj.group_id or "")
         return gid or None
 
-    # ------------------------------------------------------------------
-    # 消息监听
-    # ------------------------------------------------------------------
-
     @filter.platform_adapter_type(filter.PlatformAdapterType.AIOCQHTTP)
     @filter.event_message_type(filter.EventMessageType.GROUP_MESSAGE)
     async def on_group_message(self, event: AstrMessageEvent):
@@ -87,14 +107,10 @@ class Main(Star):
         except Exception as e:
             logger.error(f"[群聊审核] 处理消息异常: {e}")
 
-    # ------------------------------------------------------------------
-    # 管理指令
-    # ------------------------------------------------------------------
-
     @filter.permission_type(filter.PermissionType.ADMIN)
-    @filter.command("mod_sid")
-    async def mod_sid(self, event: AstrMessageEvent):
-        """查看当前群聊 SID/UMO，用于白名单与通知配置"""
+    @filter.command("审核会话", alias={"审核SID", "审核sid"})
+    async def cmd_session(self, event: AstrMessageEvent):
+        """查看当前群聊 SID/UMO"""
         info = session_info(event)
         umo = info.get("umo") or ""
         gid = info.get("group_id") or ""
@@ -102,7 +118,7 @@ class Main(Star):
             "把下面 UMO 填进插件配置「分群控制 → 群号/会话 SID 列表」"
             "或「管理通知 → 通知会话 SID」。\n"
             "也可只填群号；名单同时支持群号与完整 UMO。\n"
-            "本群快速启停可用 /mod_group_on 与 /mod_group_off（会自动写入群号+UMO）。"
+            "本群快速启停可用 /审核开启 与 /审核关闭（会自动写入群号+UMO）。"
         )
         yield event.plain_result(
             "【本群会话标识】\n"
@@ -119,47 +135,47 @@ class Main(Star):
         )
 
     @filter.permission_type(filter.PermissionType.ADMIN)
-    @filter.command("mod_help")
-    async def mod_help(self, event: AstrMessageEvent):
+    @filter.command("审核帮助", alias={"群聊审核", "审核指令"})
+    async def cmd_help(self, event: AstrMessageEvent):
         """群聊审核帮助"""
         yield event.plain_result(
             "【群聊内容审核指令】\n"
-            "/mod_sid — 查看本群 SID/UMO（配置名单与通知用）\n"
-            "/mod_status — 状态\n"
-            "/mod_mode local|model|hybrid — 切换判定模式\n"
-            "/mod_group_on | /mod_group_off — 本群加入/移出审核名单（写群号+UMO）\n"
-            "/mod_reload — 重载缓存\n"
-            "/mod_import — 附件/直链/引用文件导入群规\n"
-            "/mod_rules — 预览本群群规\n"
-            "/mod_rules_set 正文… — 直接写入群规文本\n"
-            "/mod_word_add / mod_word_del / mod_word_list — 敏感词\n"
-            "/mod_word_preset [包名…] — 导入常用违禁词预设（默认全套）\n"
-            "/mod_clear_violations [@人|QQ] — 清违规计数\n"
-            "/mod_help — 本帮助\n"
+            "/审核会话 — 查看本群 SID/UMO（配置名单与通知用）\n"
+            "/审核状态 — 状态\n"
+            "/审核模式 本地|模型|混合 — 切换判定模式\n"
+            "/审核开启 | /审核关闭 — 本群加入/移出审核名单（写群号+UMO）\n"
+            "/审核重载 — 重载缓存\n"
+            "/审核导入群规 — 附件/直链/引用文件导入群规\n"
+            "/审核群规 — 预览本群群规\n"
+            "/审核写群规 正文… — 直接写入群规文本\n"
+            "/审核加词 /审核删词 /审核词表 — 敏感词\n"
+            "/审核词库 [广告|博彩|诈骗|违禁|低俗|辱骂] — 导入常用违禁词（默认全套）\n"
+            "/审核清违规 [@人|QQ] — 清违规计数\n"
+            "/审核帮助 — 本帮助\n"
             "WebUI：插件详情 → dashboard / rules / words"
         )
 
     @filter.permission_type(filter.PermissionType.ADMIN)
-    @filter.command("mod_status")
-    async def mod_status(self, event: AstrMessageEvent):
+    @filter.command("审核状态")
+    async def cmd_status(self, event: AstrMessageEvent):
         """查看群聊审核状态"""
         self._sync_config()
         gid = self._require_group(event) or ""
         rules = load_group_rules_text(gid) if gid else ""
         words = list_words(gid if gid else None)
         umo_now = str(getattr(event, "unified_msg_origin", "") or "")
-        allowed = (
-            self.pipeline.group_allowed(gid, umo=umo_now) if gid else False
-        )
+        allowed = self.pipeline.group_allowed(gid, umo=umo_now) if gid else False
         actions = self.config.get("actions", {}) or {}
         esc = actions.get("escalation", {}) or {}
         divide = self.config.get("divide_group", {}) or {}
         notice = self.config.get("notice", {}) or {}
         info = session_info(event)
+        mode = self.config.get("mode", "local")
+        mode_zh = {"local": "本地", "model": "模型", "hybrid": "混合"}.get(mode, mode)
         yield event.plain_result(
             "【群聊内容审核】\n"
             f"启用: {bool(self.config.get('enabled', True))}\n"
-            f"模式: {self.config.get('mode', 'local')}\n"
+            f"模式: {mode_zh} ({mode})\n"
             f"名单: {divide.get('block_method', 'whitelist')} "
             f"({len(divide.get('control_list') or [])} 个)\n"
             f"当前群: {gid or '(非群聊)'}\n"
@@ -175,25 +191,28 @@ class Main(Star):
         )
 
     @filter.permission_type(filter.PermissionType.ADMIN)
-    @filter.command("mod_mode")
-    async def mod_mode(self, event: AstrMessageEvent, mode: str = ""):
-        """切换判定模式 local/model/hybrid"""
-        mode = (mode or _strip_cmd(event.message_str, "mod_mode")).strip().lower()
-        if mode not in {"local", "model", "hybrid"}:
+    @filter.command("审核模式")
+    async def cmd_mode(self, event: AstrMessageEvent, mode: str = ""):
+        """切换判定模式：本地 / 模型 / 混合"""
+        raw = (mode or _strip_cmd(event.message_str, "审核模式")).strip()
+        mapped = _MODE_MAP.get(raw.lower() if raw.isascii() else raw)
+        if not mapped:
+            cur = self.config.get("mode", "local")
+            cur_zh = {"local": "本地", "model": "模型", "hybrid": "混合"}.get(cur, cur)
             yield event.plain_result(
-                f"当前模式: {self.config.get('mode', 'local')}\n"
-                "用法: /mod_mode local|model|hybrid"
+                f"当前模式: {cur_zh}\n用法: /审核模式 本地|模型|混合"
             )
             return
-        self.config["mode"] = mode
+        self.config["mode"] = mapped
         if hasattr(self.config, "save_config"):
             self.config.save_config()
         self._sync_config()
-        yield event.plain_result(f"判定模式已切换为: {mode}")
+        zh = {"local": "本地", "model": "模型", "hybrid": "混合"}[mapped]
+        yield event.plain_result(f"判定模式已切换为: {zh}")
 
     @filter.permission_type(filter.PermissionType.ADMIN)
-    @filter.command("mod_group_on")
-    async def mod_group_on(self, event: AstrMessageEvent):
+    @filter.command("审核开启", alias={"审核开"})
+    async def cmd_group_on(self, event: AstrMessageEvent):
         """将本群加入审核启用名单"""
         gid = self._require_group(event)
         if not gid:
@@ -205,8 +224,8 @@ class Main(Star):
         yield event.plain_result(msg)
 
     @filter.permission_type(filter.PermissionType.ADMIN)
-    @filter.command("mod_group_off")
-    async def mod_group_off(self, event: AstrMessageEvent):
+    @filter.command("审核关闭", alias={"审核关"})
+    async def cmd_group_off(self, event: AstrMessageEvent):
         """将本群移出审核启用名单"""
         gid = self._require_group(event)
         if not gid:
@@ -218,34 +237,32 @@ class Main(Star):
         yield event.plain_result(msg)
 
     @filter.permission_type(filter.PermissionType.ADMIN)
-    @filter.command("mod_reload")
-    async def mod_reload(self, event: AstrMessageEvent):
+    @filter.command("审核重载", alias={"审核刷新"})
+    async def cmd_reload(self, event: AstrMessageEvent):
         """重载敏感词与群规缓存"""
         self._sync_config()
         self.pipeline.reload()
         yield event.plain_result("已重载本地词库与群规缓存。")
 
     @filter.permission_type(filter.PermissionType.ADMIN)
-    @filter.command("mod_import")
-    async def mod_import(self, event: AstrMessageEvent):
+    @filter.command("审核导入群规", alias={"审核导入"})
+    async def cmd_import(self, event: AstrMessageEvent):
         """导入群规：附件、直链或引用文件消息"""
         gid = self._require_group(event)
         if not gid:
             yield event.plain_result("请在群内使用该指令。")
             return
-
         file_path = await resolve_rules_file(event)
         if file_path is None:
             yield event.plain_result(
                 "未找到群规文件。请：\n"
-                "1) /mod_import 并附带文件；或\n"
-                "2) /mod_import https://.../rules.md；或\n"
-                "3) 引用一条文件消息后发送 /mod_import；或\n"
-                "4) /mod_rules_set 直接粘贴群规正文\n"
+                "1) /审核导入群规 并附带文件；或\n"
+                "2) /审核导入群规 https://.../rules.md；或\n"
+                "3) 引用一条文件消息后发送 /审核导入群规；或\n"
+                "4) /审核写群规 直接粘贴群规正文\n"
                 f"支持: {', '.join(sorted(SUPPORTED_SUFFIXES))}"
             )
             return
-
         try:
             out = import_rules_file(gid, file_path)
             self.pipeline.local.invalidate_group(gid)
@@ -259,8 +276,8 @@ class Main(Star):
             yield event.plain_result(f"导入失败: {e}")
 
     @filter.permission_type(filter.PermissionType.ADMIN)
-    @filter.command("mod_rules")
-    async def mod_rules(self, event: AstrMessageEvent):
+    @filter.command("审核群规")
+    async def cmd_rules(self, event: AstrMessageEvent):
         """预览本群群规"""
         gid = self._require_group(event)
         if not gid:
@@ -269,23 +286,23 @@ class Main(Star):
         text = load_group_rules_text(gid)
         if not text:
             yield event.plain_result(
-                "本群尚未导入群规。可用 /mod_import 或 /mod_rules_set。"
+                "本群尚未导入群规。可用 /审核导入群规 或 /审核写群规。"
             )
             return
         show = text if len(text) <= 1500 else text[:1500] + "\n…（已截断）"
         yield event.plain_result(f"【本群群规】共 {len(text)} 字\n{show}")
 
     @filter.permission_type(filter.PermissionType.ADMIN)
-    @filter.command("mod_rules_set")
-    async def mod_rules_set(self, event: AstrMessageEvent):
-        """直接写入群规文本：/mod_rules_set 正文"""
+    @filter.command("审核写群规")
+    async def cmd_rules_set(self, event: AstrMessageEvent):
+        """直接写入群规文本"""
         gid = self._require_group(event)
         if not gid:
             yield event.plain_result("请在群内使用。")
             return
-        body = _strip_cmd(event.message_str, "mod_rules_set")
+        body = _strip_cmd(event.message_str, "审核写群规")
         if not body:
-            yield event.plain_result("用法: /mod_rules_set 这里粘贴群规全文")
+            yield event.plain_result("用法: /审核写群规 这里粘贴群规全文")
             return
         try:
             out = save_rules_text(gid, body)
@@ -296,41 +313,41 @@ class Main(Star):
             yield event.plain_result(f"写入失败: {e}")
 
     @filter.permission_type(filter.PermissionType.ADMIN)
-    @filter.command("mod_word_add")
-    async def mod_word_add(self, event: AstrMessageEvent):
-        """添加敏感词：/mod_word_add 词1 词2"""
+    @filter.command("审核加词")
+    async def cmd_word_add(self, event: AstrMessageEvent):
+        """添加敏感词"""
         gid = self._require_group(event)
-        body = _strip_cmd(event.message_str, "mod_word_add")
+        body = _strip_cmd(event.message_str, "审核加词")
         parts = body.split() if body else []
         if not parts:
-            yield event.plain_result("用法: /mod_word_add 词1 词2 …")
+            yield event.plain_result("用法: /审核加词 词1 词2 …")
             return
         added, path = add_words(parts, group_id=gid)
         self.pipeline.reload()
         yield event.plain_result(f"已添加 {added} 个敏感词 -> {path}")
 
     @filter.permission_type(filter.PermissionType.ADMIN)
-    @filter.command("mod_word_del")
-    async def mod_word_del(self, event: AstrMessageEvent):
-        """删除敏感词：/mod_word_del 词1 词2"""
+    @filter.command("审核删词")
+    async def cmd_word_del(self, event: AstrMessageEvent):
+        """删除敏感词"""
         gid = self._require_group(event)
-        body = _strip_cmd(event.message_str, "mod_word_del")
+        body = _strip_cmd(event.message_str, "审核删词")
         parts = body.split() if body else []
         if not parts:
-            yield event.plain_result("用法: /mod_word_del 词1 词2 …")
+            yield event.plain_result("用法: /审核删词 词1 词2 …")
             return
         removed, path = remove_words(parts, group_id=gid)
         self.pipeline.reload()
         yield event.plain_result(f"已删除 {removed} 个敏感词 -> {path}")
 
     @filter.permission_type(filter.PermissionType.ADMIN)
-    @filter.command("mod_word_list")
-    async def mod_word_list(self, event: AstrMessageEvent):
+    @filter.command("审核词表")
+    async def cmd_word_list(self, event: AstrMessageEvent):
         """列出敏感词（最多 50）"""
         gid = self._require_group(event)
         words = list_words(gid)
         if not words:
-            yield event.plain_result("当前无敏感词。可用 /mod_word_add 添加。")
+            yield event.plain_result("当前无敏感词。可用 /审核加词 添加。")
             return
         show = words[:50]
         more = len(words) - len(show)
@@ -339,19 +356,22 @@ class Main(Star):
             text += f" …（还有 {more} 条）"
         yield event.plain_result(f"敏感词共 {len(words)} 条：\n{text}")
 
-
     @filter.permission_type(filter.PermissionType.ADMIN)
-    @filter.command("mod_word_preset")
-    async def mod_word_preset(self, event: AstrMessageEvent):
-        """导入内置违禁词预设：/mod_word_preset [ads gambling scam illegal adult abuse]"""
+    @filter.command("审核词库", alias={"审核预设词"})
+    async def cmd_word_preset(self, event: AstrMessageEvent):
+        """导入内置违禁词预设"""
         gid = self._require_group(event)
-        body = _strip_cmd(event.message_str, "mod_word_preset")
-        parts = [p.lower() for p in body.split() if p.strip()] if body else []
+        body = _strip_cmd(event.message_str, "审核词库", "审核预设词")
+        raw_parts = [p for p in body.split() if p.strip()] if body else []
         items = list_presets()
         known = {it["id"] for it in items}
-        if parts == ["list"] or parts == ["帮助"]:
+        parts: list[str] = []
+        for p in raw_parts:
+            mapped = _PRESET_ALIAS.get(p) or _PRESET_ALIAS.get(p.lower())
+            parts.append(mapped or p)
+        if parts == ["list"]:
             lines = [
-                f"{it['id']} — {it['title']}（{it['count']}）"
+                f"{it['title']}（{it['id']}，{it['count']}条）"
                 + (" · 默认" if it.get("default") else "")
                 for it in items
             ]
@@ -362,27 +382,29 @@ class Main(Star):
         bad = [p for p in parts if p not in known]
         if bad:
             yield event.plain_result(
-                f"未知预设: {', '.join(bad)}。可用 /mod_word_preset list 查看。"
+                f"未知预设: {', '.join(bad)}。可用 /审核词库 列表 查看。"
             )
             return
         words = words_for_presets(parts)
         added, path = add_words(words, group_id=gid)
         self.pipeline.reload()
+        title_map = {it["id"]: it["title"] for it in items}
+        names = "、".join(title_map.get(p, p) for p in parts)
         yield event.plain_result(
-            f"已导入预设 {', '.join(parts)}：新增 {added} / 合计 {len(words)} -> {path}"
+            f"已导入预设 {names}：新增 {added} / 合计 {len(words)} -> {path}"
         )
 
     @filter.permission_type(filter.PermissionType.ADMIN)
-    @filter.command("mod_clear_violations")
-    async def mod_clear_violations(self, event: AstrMessageEvent, user: str = ""):
-        """清除违规计数：/mod_clear_violations [@人|QQ号]；省略则清自己"""
+    @filter.command("审核清违规")
+    async def cmd_clear_violations(self, event: AstrMessageEvent, user: str = ""):
+        """清除违规计数"""
         gid = self._require_group(event)
         if not gid:
             yield event.plain_result("请在群内使用。")
             return
         target = (user or "").strip()
         if not target:
-            body = _strip_cmd(event.message_str, "mod_clear_violations")
+            body = _strip_cmd(event.message_str, "审核清违规")
             import astrbot.api.message_components as Comp
 
             for seg in event.message_obj.message or []:
@@ -401,3 +423,4 @@ class Main(Star):
 
         self.pipeline.violations.clear_user(gid, target)
         yield event.plain_result(f"已清除群 {gid} 用户 {target} 的违规计数。")
+

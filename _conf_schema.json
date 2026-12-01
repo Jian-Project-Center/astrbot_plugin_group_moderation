@@ -43,7 +43,7 @@
       "control_list": {
         "description": "群号 / 会话 SID 列表",
         "type": "list",
-        "hint": "可填 QQ 群号，或完整 UMO（用 /mod_sid 或 /sid 查看）。白名单建议用选择器挑选会话。",
+        "hint": "可填 QQ 群号，或完整 UMO（用 /审核会话 或 /sid 查看）。白名单建议用选择器挑选会话。",
         "default": [],
         "_special": "umo"
       }
@@ -213,7 +213,7 @@
       "notify_sessions": {
         "description": "通知会话 SID",
         "type": "list",
-        "hint": "违规摘要发往这些会话。填 origin 表示当前触发群；也可用 /mod_sid 复制 UMO。",
+        "hint": "违规摘要发往这些会话。填 origin 表示当前触发群；也可用 /审核会话 复制 UMO。",
         "default": [
           "origin"
         ],

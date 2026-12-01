@@ -21,18 +21,8 @@ from .violation_store import ViolationStore
 _ACTION_RANK = {"pass": 0, "warn": 1, "delete": 2, "mute": 3, "kick": 4}
 
 _SKIP_CMDS = (
-    "mod_status",
-    "mod_reload",
-    "mod_import",
-    "mod_word",
-    "mod_words",
-    "mod_word_preset",
-    "mod_help",
-    "mod_rules",
-    "mod_group",
-    "mod_clear",
-    "mod_mode",
-    "mod_sid",
+    "审核",
+    "群聊审核",
 )
 
 
