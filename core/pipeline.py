@@ -227,14 +227,17 @@ class ModerationPipeline:
                 result.source = "hybrid"
 
         if result.violate:
+            uid = str(event.get_sender_id())
+            count = 0
+            # 默认保留聊天记录：强制 warn，不撤回/不禁言；敏感词路径也只提示
+            preserve = bool(actions.get("preserve_message", True))
             if from_sensitive_words:
-                # 敏感词/群规关键词：只提示，不升级
                 result.action = words_action
-                uid = str(event.get_sender_id())
-                count = 0
             else:
                 result.escalate(default_action)
-                uid = str(event.get_sender_id())
+            if preserve:
+                result.action = "warn"
+            else:
                 new_action, count = self._apply_escalation(
                     group_id, uid, result.action
                 )
@@ -246,6 +249,7 @@ class ModerationPipeline:
                 elif count:
                     result.reason = (result.reason + f"（窗口内第{count}次）").strip()
 
+            # 群内提示（保留原消息）
             await apply_action(
                 event,
                 result,
@@ -253,14 +257,19 @@ class ModerationPipeline:
                 warn_text=str(actions.get("warn_text") or ""),
             )
             notice = self.config.get("notice", {}) or {}
+            # 确认违规时必须提示群管理
+            if not notice.get("enabled"):
+                notice = dict(notice)
+                notice["enabled"] = True
+                notice.setdefault("notify_group_admins", True)
             summary = (
-                f"[群聊审核] 群 {group_id} 用户 {uid} 违规\n"
-                f"UMO: {umo}\n"
-                f"动作: {result.action}\n原因: {result.reason}\n"
-                f"原文: {(event.message_str or '')[:200]}"
+                f"【群规违规提醒】请管理关注\n"
+                f"群 {group_id} 用户 {uid}（{event.get_sender_name() or ''}）\n"
+                f"原因: {result.reason}\n"
+                f"原文已保留：{(event.message_str or '')[:200]}"
             )
             await send_violation_notices(self.context, event, notice, summary)
-            if actions.get("stop_event", True):
+            if actions.get("stop_event", False):
                 event.stop_event()
             logger.info(
                 f"[群聊审核] 违规 group={group_id} user={uid} "

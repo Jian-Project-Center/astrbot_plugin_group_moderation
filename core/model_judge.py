@@ -16,17 +16,7 @@ from .types import ActionName, JudgeResult
 
 _JSON_RE = re.compile(r"\{[\s\S]*\}")
 
-_DEFAULT_SYSTEM = (
-    "你是群聊内容审核助手。根据群规与用户消息判断是否违规。"
-    "只输出 JSON，不要其它文字："
-    '{"violate": true/false, "reason": "简短原因", "action": "warn|delete|mute|kick"}。'
-    "判定原则："
-    "1) 仅当消息明显属于广告引流、博彩、诈骗、色情、违禁交易、辱骂人身攻击、盼震/伪地震预报、暴恐等违规时 violate=true；"
-    "2) 正常聊天、吐槽、讨论本群人少想邀请朋友进群、日常拉人闲聊，只要不是群发广告/刷屏引流，violate=false；"
-    "3) 敏感词字面命中但语境正常时，优先判定为不违规；"
-    "4) 不确定时 violate=false。"
-)
-
+_DEFAULT_SYSTEM = '你是群聊内容审核助手，只依据【群规】判断用户消息是否违规。只输出 JSON，不要其它文字：{"violate": true/false, "reason": "简短原因", "action": "warn"}。判定原则（必须严格遵守）：1) 只有彻彻底底、确认无误地违反了群规条文时，才可 violate=true；2) 擦边、疑似、调侃、开玩笑、语境正常、证据不足、不确定时，一律 violate=false；3) 不要因为敏感词/违禁词字面命中就判违规；未写入群规或未构成群规禁止行为的，violate=false；4) 日常闲聊、拉人进群讨论、技术讨论、吐槽，只要不明确触犯群规，violate=false；5) violate=true 时 action 固定为 warn（只提示管理，不要求撤回/禁言）。'
 
 def _parse_model_json(text: str) -> dict[str, Any]:
     text = (text or "").strip()
@@ -44,7 +34,7 @@ def _parse_model_json(text: str) -> dict[str, Any]:
             return {}
 
 
-def _normalize_action(raw: Any, default: ActionName = "delete") -> ActionName:
+def _normalize_action(raw: Any, default: ActionName = "warn") -> ActionName:
     s = str(raw or default).strip().lower()
     if s in ("warn", "delete", "mute", "kick", "pass"):
         return s  # type: ignore[return-value]
@@ -75,7 +65,7 @@ class ModelJudge:
         text: str,
         *,
         umo: str | None = None,
-        default_action: ActionName = "delete",
+        default_action: ActionName = "warn",
         local_hint: str | None = None,
     ) -> JudgeResult:
         cfg = self._model_cfg()

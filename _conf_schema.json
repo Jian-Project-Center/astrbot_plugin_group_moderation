@@ -8,16 +8,16 @@
   "mode": {
     "description": "判定模式",
     "type": "string",
-    "hint": "local=仅本地；model=仅模型；hybrid=本地命中后交模型复核（推荐），可选未命中也调模型",
-    "default": "hybrid",
+    "hint": "推荐 model：只按群规由 AI 严审；违禁词平时不管。local=仅本地词；hybrid=本地命中后再交模型",
+    "default": "model",
     "options": [
       "local",
       "model",
       "hybrid"
     ],
     "labels": [
-      "仅本地（群规+敏感词）",
-      "仅模型",
+      "仅本地（敏感词，一般不用）",
+      "仅模型（按群规严审，推荐）",
       "混合（本地命中→模型复核）"
     ]
   },
@@ -56,13 +56,14 @@
       "enable_sensitive_words": {
         "description": "启用敏感词",
         "type": "bool",
-        "default": true
+        "default": false,
+        "hint": "平时建议关闭；只管群规模型审核"
       },
       "enable_rules_match": {
         "description": "启用群规关键词匹配",
         "type": "bool",
-        "hint": "从群规「禁止…」等条款提取关键词做弱匹配；精确规则请维护敏感词库",
-        "default": true
+        "hint": "弱关键词匹配易误伤，建议关闭，交给模型对照全文群规",
+        "default": false
       },
       "case_insensitive": {
         "description": "忽略大小写",
@@ -134,7 +135,7 @@
         "description": "审核系统提示词",
         "type": "text",
         "hint": "要求模型只输出 JSON",
-        "default": "你是群聊内容审核助手。根据群规与用户消息判断是否违规。只输出 JSON，不要其它文字：{\"violate\": true/false, \"reason\": \"简短原因\", \"action\": \"warn|delete|mute|kick\"}。正常闲聊、讨论本群人少想邀请朋友进群等不要判违规；仅明显广告引流/博彩/诈骗/色情/违禁/辱骂/盼震伪预报/暴恐等才 violate=true；敏感词字面命中但语境正常时优先不违规；不确定则 violate=false。"
+        "default": "你是群聊内容审核助手，只依据【群规】判断用户消息是否违规。只输出 JSON，不要其它文字：{\"violate\": true/false, \"reason\": \"简短原因\", \"action\": \"warn\"}。判定原则（必须严格遵守）：1) 只有彻彻底底、确认无误地违反了群规条文时，才可 violate=true；2) 擦边、疑似、调侃、开玩笑、语境正常、证据不足、不确定时，一律 violate=false；3) 不要因为敏感词/违禁词字面命中就判违规；未写入群规或未构成群规禁止行为的，violate=false；4) 日常闲聊、拉人进群讨论、技术讨论、吐槽，只要不明确触犯群规，violate=false；5) violate=true 时 action 固定为 warn（只提示管理，不要求撤回/禁言）。"
       },
       "hybrid_on_miss": {
         "description": "混合模式：本地未命中也调用模型",
@@ -171,11 +172,17 @@
           "kick"
         ],
         "labels": [
-          "仅警告",
+          "仅提示（保留记录）",
           "撤回",
           "撤回并禁言",
           "撤回并踢出"
         ]
+      },
+      "preserve_message": {
+        "description": "保留聊天记录",
+        "type": "bool",
+        "default": true,
+        "hint": "开启后即使判定违规也不撤回消息，只提示并通知管理"
       },
       "sensitive_words_action": {
         "description": "敏感词命中处置",
@@ -205,13 +212,13 @@
         "description": "警告文案",
         "type": "string",
         "hint": "占位符 %reason% %user_name% %user_id% %group_id%",
-        "default": "@%user_name% 提示：消息可能触及敏感内容（%reason%），请注意群规。"
+        "default": "@%user_name% 经审核确认可能违反群规：%reason%。聊天记录已保留，请群管理处理。"
       },
       "stop_event": {
         "description": "违规后停止事件传播",
         "type": "bool",
         "hint": "阻止后续插件/LLM 继续处理该消息",
-        "default": true
+        "default": false
       },
       "escalation": {
         "description": "违规升级",
@@ -251,7 +258,13 @@
       "enabled": {
         "description": "启用通知",
         "type": "bool",
-        "default": false
+        "default": true
+      },
+      "notify_group_admins": {
+        "description": "违规时 @ 本群管理",
+        "type": "bool",
+        "default": true,
+        "hint": "确认违反群规后，在本群 @ 群主/管理员并附原因与原文摘要"
       },
       "notify_sessions": {
         "description": "通知会话 SID",

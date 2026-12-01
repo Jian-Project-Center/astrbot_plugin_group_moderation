@@ -40,3 +40,39 @@ async def get_group_role(event: AstrMessageEvent) -> str | None:
 async def is_qq_group_admin(event: AstrMessageEvent) -> bool:
     role = await get_group_role(event)
     return role in {"owner", "admin"}
+
+
+async def list_group_admin_ids(event: AstrMessageEvent) -> list[int]:
+    """返回群主+管理员 QQ 列表。"""
+    if event.get_platform_name() != "aiocqhttp":
+        return []
+    try:
+        from astrbot.core.platform.sources.aiocqhttp.aiocqhttp_message_event import (
+            AiocqhttpMessageEvent,
+        )
+
+        if not isinstance(event, AiocqhttpMessageEvent):
+            return []
+        group_id = int(event.message_obj.group_id)
+        ret = await event.bot.api.call_action(
+            "get_group_member_list",
+            group_id=group_id,
+        )
+        rows = ret.get("data") if isinstance(ret, dict) else ret
+        if not isinstance(rows, list):
+            return []
+        out: list[int] = []
+        for m in rows:
+            if not isinstance(m, dict):
+                continue
+            role = str(m.get("role") or "").lower()
+            if role not in {"owner", "admin"}:
+                continue
+            try:
+                out.append(int(m.get("user_id")))
+            except Exception:
+                continue
+        return out
+    except Exception as e:
+        logger.debug(f"[群聊审核] 获取群管理列表失败: {e}")
+        return []
