@@ -8,7 +8,7 @@
   "mode": {
     "description": "判定模式",
     "type": "string",
-    "hint": "local=仅本地；model=仅模型；hybrid=本地命中后再确认或补充模型",
+    "hint": "local=仅本地；model=仅模型；hybrid=本地命中即违规，未命中再走模型",
     "default": "local",
     "options": [
       "local",
@@ -162,6 +162,35 @@
         "type": "bool",
         "hint": "阻止后续插件/LLM 继续处理该消息",
         "default": true
+      },
+      "escalation": {
+        "description": "违规升级",
+        "type": "object",
+        "hint": "时间窗口内累计违规次数触发更重处置；0 表示关闭该项",
+        "items": {
+          "enabled": {
+            "description": "启用违规计数升级",
+            "type": "bool",
+            "default": true
+          },
+          "window_seconds": {
+            "description": "统计窗口（秒）",
+            "type": "int",
+            "default": 3600
+          },
+          "mute_threshold": {
+            "description": "升级为禁言的次数",
+            "type": "int",
+            "hint": "窗口内达到该次数则至少禁言；0=关闭",
+            "default": 3
+          },
+          "kick_threshold": {
+            "description": "升级为踢出的次数",
+            "type": "int",
+            "hint": "窗口内达到该次数则踢出；0=关闭",
+            "default": 5
+          }
+        }
       }
     }
   },

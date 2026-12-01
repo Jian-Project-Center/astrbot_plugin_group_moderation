@@ -13,6 +13,13 @@ from .local_judge import LocalJudge
 from .model_judge import ModelJudge
 from .onebot_actions import apply_action
 from .types import ActionName, JudgeResult
+from .violation_store import ViolationStore
+
+_ACTION_RANK = {"pass": 0, "warn": 1, "delete": 2, "mute": 3, "kick": 4}
+
+
+def _heavier(a: ActionName, b: ActionName) -> ActionName:
+    return a if _ACTION_RANK.get(a, 0) >= _ACTION_RANK.get(b, 0) else b
 
 
 class ModerationPipeline:
@@ -21,6 +28,7 @@ class ModerationPipeline:
         self.config = config
         self.local = LocalJudge(config)
         self.model = ModelJudge(context, config)
+        self.violations = ViolationStore()
 
     def reload(self) -> None:
         self.local = LocalJudge(self.config)
@@ -28,7 +36,12 @@ class ModerationPipeline:
 
     def update_config(self, config: dict[str, Any]) -> None:
         self.config = config
-        self.reload()
+        # 不在这里 reload 词库，避免每条消息重读磁盘；由显式 reload() 触发
+
+    def sync_config(self, config: dict[str, Any]) -> None:
+        self.config = config
+        self.local.config = config
+        self.model.config = config
 
     def group_allowed(self, group_id: str) -> bool:
         divide = self.config.get("divide_group", {}) or {}
@@ -54,6 +67,24 @@ class ModerationPipeline:
                 pass
         return False
 
+    def _apply_escalation(
+        self, group_id: str, user_id: str, action: ActionName
+    ) -> tuple[ActionName, int]:
+        actions = self.config.get("actions", {}) or {}
+        esc = actions.get("escalation", {}) or {}
+        if not esc.get("enabled", True):
+            return action, 0
+        window = int(esc.get("window_seconds", 3600) or 3600)
+        count = self.violations.add(group_id, user_id, window_seconds=window)
+        mute_th = int(esc.get("mute_threshold", 3) or 0)
+        kick_th = int(esc.get("kick_threshold", 5) or 0)
+        upgraded = action
+        if mute_th > 0 and count >= mute_th:
+            upgraded = _heavier(upgraded, "mute")
+        if kick_th > 0 and count >= kick_th:
+            upgraded = _heavier(upgraded, "kick")
+        return upgraded, count
+
     async def handle(self, event: AstrMessageEvent) -> JudgeResult | None:
         if not self.config.get("enabled", True):
             return None
@@ -67,6 +98,20 @@ class ModerationPipeline:
 
         text = (event.message_str or "").strip()
         if not text:
+            return None
+
+        # 跳过本插件管理指令，避免误伤
+        low = text.lstrip("/！!").lower()
+        if low.startswith(
+            (
+                "mod_status",
+                "mod_reload",
+                "mod_import",
+                "mod_word",
+                "mod_words",
+                "mod_help",
+            )
+        ):
             return None
 
         mode = str(self.config.get("mode", "local") or "local").lower()
@@ -86,7 +131,6 @@ class ModerationPipeline:
                 default_action=default_action,
             )
         else:
-            # hybrid：本地命中直接违规；未命中再走模型
             local = self.local.judge(group_id, text)
             if local.violate:
                 result = local
@@ -102,6 +146,14 @@ class ModerationPipeline:
 
         if result.violate:
             result.escalate(default_action)
+            uid = str(event.get_sender_id())
+            new_action, count = self._apply_escalation(group_id, uid, result.action)
+            if new_action != result.action:
+                result.reason = (result.reason + f"（窗口内第{count}次，升级为{new_action}）").strip()
+                result.action = new_action
+            elif count:
+                result.reason = (result.reason + f"（窗口内第{count}次）").strip()
+
             notice = self.config.get("notice", {}) or {}
             notify_gid = ""
             if notice.get("enabled"):
@@ -116,7 +168,7 @@ class ModerationPipeline:
             if actions.get("stop_event", True):
                 event.stop_event()
             logger.info(
-                f"[群聊审核] 违规 group={group_id} user={event.get_sender_id()} "
-                f"action={result.action} reason={result.reason}"
+                f"[群聊审核] 违规 group={group_id} user={uid} "
+                f"action={result.action} count={count} reason={result.reason}"
             )
         return result
