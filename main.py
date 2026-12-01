@@ -23,7 +23,7 @@ from .core.rules_import import (
 )
 from .core.session_ids import extract_group_id, session_info
 from .core.web_api import WebApiRegistrar
-from .core.word_presets import list_presets, words_for_presets
+from .core.word_presets import default_preset_ids, list_presets, words_for_presets
 from .core.words_admin import add_words, list_words, remove_words
 
 _MODE_MAP = {
@@ -42,6 +42,8 @@ _PRESET_ALIAS = {
     "违禁": "illegal", "违禁交易": "illegal",
     "低俗": "adult", "色情": "adult",
     "辱骂": "abuse",
+    "盼震": "quake", "伪预测": "quake", "地震谣言": "quake", "quake": "quake",
+    "英文": "en", "en": "en",
     "列表": "list", "帮助": "list", "list": "list",
     "ads": "ads", "gambling": "gambling", "scam": "scam",
     "illegal": "illegal", "adult": "adult", "abuse": "abuse",
@@ -149,7 +151,7 @@ class Main(Star):
             "/审核群规 — 预览本群群规\n"
             "/审核写群规 正文… — 直接写入群规文本\n"
             "/审核加词 /审核删词 /审核词表 — 敏感词\n"
-            "/审核词库 [广告|博彩|诈骗|违禁|低俗|辱骂] — 导入常用违禁词（默认全套）\n"
+            "/审核词库 [广告|博彩|诈骗|违禁|低俗|辱骂|盼震|英文] — 导入常用违禁词（默认全套）\n"
             "/审核清违规 [@人|QQ] — 清违规计数\n"
             "/审核帮助 — 本帮助\n"
             "WebUI：插件详情 → dashboard / rules / words"
@@ -378,7 +380,7 @@ class Main(Star):
             yield event.plain_result("可用预设：\n" + "\n".join(lines))
             return
         if not parts:
-            parts = [it["id"] for it in items if it.get("default")]
+            parts = default_preset_ids()
         bad = [p for p in parts if p not in known]
         if bad:
             yield event.plain_result(
