@@ -220,20 +220,13 @@ class Main(Star):
                 local_hint="命中：拉人进群（自检）",
             )
             yield event.plain_result(
-                "【模型判定自检】
-"
-                f"backend: {model_cfg.get('backend', 'astrbot')}
-"
-                f"provider_id: {model_cfg.get('provider_id') or '(会话默认)'}
-"
-                f"样例: {sample}
-"
-                f"violate: {result.violate}
-"
-                f"action: {result.action}
-"
-                f"reason: {result.reason}
-"
+                "【模型判定自检】\n"
+                f"backend: {model_cfg.get('backend', 'astrbot')}\n"
+                f"provider_id: {model_cfg.get('provider_id') or '(会话默认)'}\n"
+                f"样例: {sample}\n"
+                f"violate: {result.violate}\n"
+                f"action: {result.action}\n"
+                f"reason: {result.reason}\n"
                 f"source: {result.source}"
             )
         except Exception as e:
