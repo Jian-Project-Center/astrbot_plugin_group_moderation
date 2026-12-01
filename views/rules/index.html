@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>群聊审核 · 群规与词库</title>
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <div class="wrap">
+      <div class="hero">
+        <div>
+          <h1>群规与敏感词</h1>
+          <p>按群维护规则正文、上传文档，以及全局/群级敏感词。</p>
+        </div>
+        <div class="actions">
+          <button id="btn-refresh" class="secondary" type="button">刷新</button>
+          <button id="btn-save" type="button">保存群规</button>
+        </div>
+      </div>
+
+      <div class="grid">
+        <div class="card span-2">
+          <h2 class="section-title">选择群</h2>
+          <div class="row">
+            <input id="group-id" type="text" placeholder="群号" style="max-width:240px" />
+            <button id="btn-load" class="secondary" type="button">加载</button>
+          </div>
+          <p class="muted" style="margin-top:8px">已有数据的群：</p>
+          <div class="chips" id="known-groups"></div>
+        </div>
+
+        <div class="card span-2">
+          <h2 class="section-title">上传群规文件</h2>
+          <p class="muted">支持 txt / md / docx / pdf</p>
+          <div class="row" style="margin-top:10px">
+            <input id="file" type="file" accept=".txt,.md,.markdown,.docx,.pdf" />
+            <button id="btn-upload" type="button">上传并解析</button>
+          </div>
+        </div>
+
+        <div class="card span-full">
+          <h2 class="section-title">群规正文</h2>
+          <textarea id="rules-text" placeholder="在此编辑群规，或上传文件自动填入…"></textarea>
+          <p class="muted" id="rules-meta"></p>
+        </div>
+
+        <div class="card span-full">
+          <h2 class="section-title">敏感词</h2>
+          <div class="row">
+            <input id="word-input" type="text" placeholder="多个词用空格分隔" />
+            <button id="btn-word-add" type="button">添加（当前群优先）</button>
+            <button id="btn-word-add-global" class="secondary" type="button">添加到全局</button>
+          </div>
+          <p class="muted" id="words-meta" style="margin:10px 0"></p>
+          <div class="chips" id="word-chips"></div>
+        </div>
+      </div>
+    </div>
+    <div id="toast" class="toast"></div>
+    <script type="module" src="./app.js"></script>
+  </body>
+</html>

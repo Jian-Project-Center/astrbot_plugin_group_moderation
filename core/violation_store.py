@@ -45,7 +45,6 @@ class ViolationStore:
         return f"{group_id}:{user_id}"
 
     def add(self, group_id: str, user_id: str, *, window_seconds: int) -> int:
-        """记录一次违规，返回窗口内次数。"""
         now = time.time()
         key = self._key(group_id, user_id)
         cutoff = now - max(1, int(window_seconds))
@@ -66,3 +65,37 @@ class ViolationStore:
     def clear_user(self, group_id: str, user_id: str) -> None:
         self._data.pop(self._key(group_id, user_id), None)
         self._save()
+
+    def list_entries(self, *, window_seconds: int = 3600, limit: int = 100) -> list[dict]:
+        """返回窗口内仍有效的违规条目，按最近时间倒序。"""
+        self._load()
+        now = time.time()
+        cutoff = now - max(1, int(window_seconds))
+        rows: list[dict] = []
+        dirty = False
+        for key, times in list(self._data.items()):
+            kept = [t for t in times if t >= cutoff]
+            if len(kept) != len(times):
+                dirty = True
+                if kept:
+                    self._data[key] = kept
+                else:
+                    self._data.pop(key, None)
+                    continue
+            if not kept:
+                continue
+            if ":" not in key:
+                continue
+            group_id, user_id = key.split(":", 1)
+            rows.append(
+                {
+                    "group_id": group_id,
+                    "user_id": user_id,
+                    "count": len(kept),
+                    "last_ts": max(kept),
+                }
+            )
+        if dirty:
+            self._save()
+        rows.sort(key=lambda r: r["last_ts"], reverse=True)
+        return rows[: max(1, int(limit))]

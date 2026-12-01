@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>群聊审核 · 仪表盘</title>
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <div class="wrap">
+      <div class="hero">
+        <div>
+          <h1>群聊内容审核</h1>
+          <p>状态总览、启用群管理、判定模式与近期违规。</p>
+        </div>
+        <div class="actions">
+          <button id="btn-reload" class="secondary" type="button">重载缓存</button>
+          <button id="btn-refresh" type="button">刷新</button>
+        </div>
+      </div>
+
+      <div class="grid" id="stats"></div>
+
+      <div class="grid">
+        <div class="card span-2">
+          <h2 class="section-title">总开关与模式</h2>
+          <div class="stack">
+            <div class="row">
+              <button id="btn-enable" type="button">启用插件</button>
+              <button id="btn-disable" class="secondary" type="button">停用插件</button>
+            </div>
+            <div class="row">
+              <label for="mode">判定模式</label>
+              <select id="mode" style="max-width:220px">
+                <option value="local">仅本地</option>
+                <option value="model">仅模型</option>
+                <option value="hybrid">混合</option>
+              </select>
+              <button id="btn-mode" type="button">应用模式</button>
+            </div>
+            <p class="muted" id="mode-hint"></p>
+          </div>
+        </div>
+
+        <div class="card span-2">
+          <h2 class="section-title">启用群</h2>
+          <p class="muted" id="divide-hint"></p>
+          <div class="row" style="margin:10px 0">
+            <input id="group-input" type="text" placeholder="输入群号" style="max-width:220px" />
+            <button id="btn-group-on" type="button">加入审核</button>
+            <button id="btn-group-off" class="secondary" type="button">移出审核</button>
+          </div>
+          <div class="chips" id="group-chips"></div>
+        </div>
+
+        <div class="card span-full">
+          <h2 class="section-title">近期违规（窗口内）</h2>
+          <div style="overflow:auto">
+            <table class="table">
+              <thead>
+                <tr>
+                  <th>群</th>
+                  <th>用户</th>
+                  <th>次数</th>
+                  <th>最近</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody id="viol-body">
+                <tr><td colspan="5" class="muted">加载中…</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div id="toast" class="toast"></div>
+    <script type="module" src="./app.js"></script>
+  </body>
+</html>

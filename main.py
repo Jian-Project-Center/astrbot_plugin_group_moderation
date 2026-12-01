@@ -21,6 +21,7 @@ from .core.rules_import import (
     load_group_rules_text,
     save_rules_text,
 )
+from .core.web_api import WebApiRegistrar
 from .core.words_admin import add_words, list_words, remove_words
 
 
@@ -37,6 +38,7 @@ class Main(Star):
         super().__init__(context)
         self.config = config
         self.pipeline = ModerationPipeline(context, dict(config))
+        self._web_api = WebApiRegistrar(context, config, self.pipeline)
 
     async def initialize(self) -> None:
         data = plugin_data_dir()
