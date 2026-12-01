@@ -260,19 +260,35 @@
         "type": "bool",
         "default": true
       },
+      "forward_admin_group": {
+        "description": "管理员群号（合并转发目标）",
+        "type": "string",
+        "default": "1101444920",
+        "hint": "例如 WQ管理员群 1101444920；确认违规后把完整聊天上下文合并转发到此群"
+      },
+      "forward_context_count": {
+        "description": "合并转发上下文条数",
+        "type": "int",
+        "default": 50,
+        "hint": "含前因后果，尽量多带完整记录，避免断章取义；建议 40～80"
+      },
+      "forward_buffer_size": {
+        "description": "本机消息缓冲条数/每群",
+        "type": "int",
+        "default": 120,
+        "hint": "内存环形缓存，用于补全协议历史接口可能漏掉的消息"
+      },
       "notify_group_admins": {
         "description": "违规时 @ 本群管理",
         "type": "bool",
-        "default": true,
-        "hint": "确认违反群规后，在本群 @ 群主/管理员并附原因与原文摘要"
+        "default": false,
+        "hint": "一般关闭；确认违规后默认合并转发到管理员群，避免在业务群刷屏"
       },
       "notify_sessions": {
         "description": "通知会话 SID",
         "type": "list",
         "hint": "违规摘要发往这些会话。填 origin 表示当前触发群；也可用 /审核会话 复制 UMO。",
-        "default": [
-          "origin"
-        ],
+        "default": [],
         "_special": "umo"
       },
       "notify_group_id": {

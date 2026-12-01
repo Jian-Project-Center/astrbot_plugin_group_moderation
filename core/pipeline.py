@@ -12,6 +12,8 @@ from astrbot.api.star import Context
 from .local_judge import LocalJudge
 from .member_role import is_qq_group_admin
 from .model_judge import ModelJudge
+from .forward_context import forward_violation_context
+from .message_buffer import DEFAULT_BUFFER, GroupMessageBuffer
 from .notice import send_violation_notices
 from .onebot_actions import apply_action
 from .session_ids import list_matches_group
@@ -37,6 +39,7 @@ class ModerationPipeline:
         self.local = LocalJudge(config)
         self.model = ModelJudge(context, config)
         self.violations = ViolationStore()
+        self.msg_buffer: GroupMessageBuffer = DEFAULT_BUFFER
 
     def reload(self) -> None:
         self.local = LocalJudge(self.config)
@@ -116,6 +119,14 @@ class ModerationPipeline:
         umo = str(getattr(event, "unified_msg_origin", "") or "")
         if not self.group_allowed(group_id, umo=umo):
             return None
+
+        # 先入缓冲（含管理/空文本/图片），保证合并转发有完整前因后果
+        notice_cfg_early = self.config.get("notice", {}) or {}
+        buf_len = int(notice_cfg_early.get("forward_buffer_size", 120) or 120)
+        if getattr(self.msg_buffer, "maxlen", 0) != max(20, buf_len):
+            self.msg_buffer.set_maxlen(buf_len)
+        self.msg_buffer.add_event(event)
+
         if await self.is_exempt(event):
             return None
 
