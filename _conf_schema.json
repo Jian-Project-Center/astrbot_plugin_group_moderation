@@ -1,0 +1,202 @@
+{
+  "enabled": {
+    "description": "启用群聊内容审核",
+    "type": "bool",
+    "hint": "关闭后不再审核群消息",
+    "default": true
+  },
+  "mode": {
+    "description": "判定模式",
+    "type": "string",
+    "hint": "local=仅本地；model=仅模型；hybrid=本地命中后再确认或补充模型",
+    "default": "local",
+    "options": [
+      "local",
+      "model",
+      "hybrid"
+    ],
+    "labels": [
+      "仅本地（群规+敏感词）",
+      "仅模型",
+      "混合（本地优先）"
+    ]
+  },
+  "divide_group": {
+    "description": "分群控制",
+    "type": "object",
+    "hint": "控制哪些群启用审核",
+    "items": {
+      "block_method": {
+        "description": "名单模式",
+        "type": "string",
+        "default": "whitelist",
+        "options": [
+          "blacklist",
+          "whitelist"
+        ],
+        "labels": [
+          "黑名单（名单内不审）",
+          "白名单（仅名单内审）"
+        ],
+        "hint": "建议用白名单，避免误审未配置群"
+      },
+      "control_list": {
+        "description": "群号列表",
+        "type": "list",
+        "hint": "填写 QQ 群号",
+        "default": []
+      }
+    }
+  },
+  "local": {
+    "description": "本地判定",
+    "type": "object",
+    "items": {
+      "enable_sensitive_words": {
+        "description": "启用敏感词",
+        "type": "bool",
+        "default": true
+      },
+      "enable_rules_match": {
+        "description": "启用群规关键词匹配",
+        "type": "bool",
+        "hint": "从群规「禁止…」等条款提取关键词做弱匹配；精确规则请维护敏感词库",
+        "default": true
+      },
+      "case_insensitive": {
+        "description": "忽略大小写",
+        "type": "bool",
+        "default": true
+      }
+    }
+  },
+  "model": {
+    "description": "模型判定",
+    "type": "object",
+    "hint": "mode 为 model/hybrid 时生效",
+    "items": {
+      "backend": {
+        "description": "模型后端",
+        "type": "string",
+        "default": "astrbot",
+        "options": [
+          "astrbot",
+          "custom"
+        ],
+        "labels": [
+          "AstrBot Provider",
+          "自定义 OpenAI 兼容 API"
+        ]
+      },
+      "provider_id": {
+        "description": "AstrBot Provider ID",
+        "type": "string",
+        "hint": "留空则使用当前会话默认聊天模型",
+        "default": "",
+        "_special": "select_provider"
+      },
+      "custom_base_url": {
+        "description": "自定义 API Base URL",
+        "type": "string",
+        "hint": "例如 https://api.openai.com/v1",
+        "default": ""
+      },
+      "custom_api_key": {
+        "description": "自定义 API Key",
+        "type": "string",
+        "secret": true,
+        "default": ""
+      },
+      "custom_model": {
+        "description": "自定义模型名",
+        "type": "string",
+        "default": "gpt-4o-mini"
+      },
+      "timeout": {
+        "description": "请求超时（秒）",
+        "type": "int",
+        "default": 30
+      },
+      "system_prompt": {
+        "description": "审核系统提示词",
+        "type": "text",
+        "hint": "要求模型只输出 JSON",
+        "default": "你是群聊内容审核助手。根据给定群规与用户消息，判断是否违规。只输出 JSON，不要其它文字：{\"violate\": true/false, \"reason\": \"简短原因\", \"severity\": \"warn|delete|mute|kick\"}。不确定则 violate=false。"
+      }
+    }
+  },
+  "actions": {
+    "description": "处置动作",
+    "type": "object",
+    "items": {
+      "on_violate": {
+        "description": "默认处置",
+        "type": "string",
+        "default": "delete",
+        "options": [
+          "warn",
+          "delete",
+          "mute",
+          "kick"
+        ],
+        "labels": [
+          "仅警告",
+          "撤回",
+          "撤回并禁言",
+          "撤回并踢出"
+        ]
+      },
+      "mute_duration": {
+        "description": "禁言时长（秒）",
+        "type": "int",
+        "default": 600
+      },
+      "warn_text": {
+        "description": "警告文案",
+        "type": "string",
+        "hint": "占位符 %reason% %user_name% %user_id% %group_id%",
+        "default": "@%user_name% 消息疑似违规：%reason%"
+      },
+      "stop_event": {
+        "description": "违规后停止事件传播",
+        "type": "bool",
+        "hint": "阻止后续插件/LLM 继续处理该消息",
+        "default": true
+      }
+    }
+  },
+  "notice": {
+    "description": "管理通知",
+    "type": "object",
+    "items": {
+      "enabled": {
+        "description": "启用通知",
+        "type": "bool",
+        "default": false
+      },
+      "notify_group_id": {
+        "description": "通知群号",
+        "type": "string",
+        "hint": "违规时转发摘要到该群；留空则不发",
+        "default": ""
+      }
+    }
+  },
+  "exempt": {
+    "description": "豁免",
+    "type": "object",
+    "items": {
+      "astrbot_admins": {
+        "description": "豁免 AstrBot 管理员",
+        "type": "bool",
+        "default": true
+      },
+      "user_ids": {
+        "description": "豁免用户 QQ",
+        "type": "list",
+        "default": [],
+        "_special": "sender_id"
+      }
+    }
+  }
+}
